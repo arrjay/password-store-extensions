@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+
+set -e
+
+# I loathe keeping track of the gnupg args, so here.
+[[ -n "${1}" ]] || { echo "extension name required" ; exit 1 ; }
+[[ -n "${PASSWORD_STORE_SIGNING_KEY}" ]] || { echo "PASSWORD_STORE_SIGNING_KEY not set" ; exit 1 ; }
+
+echo -n "DO YOU WISH TO SIGN EXTENSION ${1} [y/N]: " 1>&2
+read -r continue
+case "${continue}" in
+  y|Y|YES|yes) : ;;
+  *)           { echo "canceled" 1>&2 ; exit 1 ; } ;;
+esac
+
+GPG_OPTS=( $PASSWORD_STORE_GPG_OPTS "--quiet" "--yes" "--compress-algo=none" "--no-encrypt-to" )
+GPG="gpg"
+export GPG_TTY="${GPG_TTY:-$(tty 2>/dev/null)}"
+which gpg2 &>/dev/null && GPG="gpg2"
+[[ -n $GPG_AGENT_INFO || $GPG == "gpg2" ]] && GPG_OPTS+=( "--batch" "--use-agent" )
+
+[[ -f "${PREFIX}/.extensions/${1}.bash" ]] || { echo "cannot find extension $1" ; exit 1 ; }
+
+$GPG -u "0x${PASSWORD_STORE_SIGNING_KEY}" --output "${PREFIX}/.extensions/${1}.bash.sig" --detach-sig "${PREFIX}/.extensions/${1}.bash"
