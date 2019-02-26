@@ -6,7 +6,7 @@ check_sneaky_paths "${submodule}"
 
 # jump into password store dir now and commit (or not)
 cd "${PREFIX}" || exit 1
-git commit -m "gitsync $(date +%s)"
+git commit -am "gitsync $(date +%s)"
 
 # if we do _not_ supply a submodule, push/pull the main tree
 # and all the submodules currently instantiated.
