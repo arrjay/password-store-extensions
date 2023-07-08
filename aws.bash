@@ -36,6 +36,7 @@ kvp () {
 # handle aws credentials
 aws_credproc () {
   local pass_item="${1}"
+  shift
   local line akid secret mfaser kva
   while read -r line ; do
     case "${line}" in
@@ -44,9 +45,13 @@ aws_credproc () {
       "AWS_SECRET_ACCESS_KEY: "*) secret="${line#AWS_SECRET_ACCESS_KEY: }" ;;
     esac
   done < <(pass ls "${pass_item}")
+
   # we *have* to have pulled an akid and secret at this point.
   { [[ "${akid}" ]] && [[ "${secret}" ]] ; } || { printf 'could not retrieve AWS credentials from password item\n' 1>&2 ; exit 1 ; }
   kva=("AccessKeyId" "${akid}" "SecretAccessKey" "${secret}")
+
+  # handle needing a session token...
+
   preamble
   kvp "${kva[@]}"
   postfix
@@ -61,12 +66,12 @@ trap cleanup EXIT ERR
 
 # start an interactive shell via AWS_SHARED_CREDENTIALS_FILE
 get_shell () {
-  local pass_item="${1}"
   PASS_AWS_SHARED_CREDENTIALS_FILE=$(mktemp /dev/shm/cr.XXXXXX)
+  # this will _always_ give you tokens with the default profile. you want multi-role? go wire the sdk yourself.
   {
     printf '[%s]\n' 'default'
     # munge the credproc format to a shared credentials file format...
-    aws_credproc "${pass_item}" | jq -r \
+    aws_credproc "${@}" | jq -r \
       '. + {"aws_access_key_id": .AccessKeyId} | . + {"aws_secret_access_key": .SecretAccessKey} | del(.AccessKeyId) | del(.SecretAccessKey) | del(.Version) | to_entries[] | "\(.key) = \(.value)"'
   } > "${PASS_AWS_SHARED_CREDENTIALS_FILE}"
   export AWS_SHARED_CREDENTIAL_FILE="${PASS_AWS_SHARED_CREDENTIALS_FILE}"
