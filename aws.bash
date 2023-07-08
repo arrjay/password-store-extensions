@@ -37,20 +37,44 @@ kvp () {
 aws_credproc () {
   local pass_item="${1}"
   shift
-  local line akid secret mfaser kva
+  local line AccessKeyId SecretAccessKey SessionToken Expiration mfaser kva tokencode _opt OPTARG
   while read -r line ; do
     case "${line}" in
       "AWS_MFA_SERIAL: "*) mfaser="${line#AWS_MFA_SERIAL: }" ;;
-      "AWS_ACCESS_KEY_ID: "*) akid="${line#AWS_ACCESS_KEY_ID: }" ;;
-      "AWS_SECRET_ACCESS_KEY: "*) secret="${line#AWS_SECRET_ACCESS_KEY: }" ;;
+      "AWS_ACCESS_KEY_ID: "*) AccessKeyId="${line#AWS_ACCESS_KEY_ID: }" ;;
+      "AWS_SECRET_ACCESS_KEY: "*) SecretAccessKey="${line#AWS_SECRET_ACCESS_KEY: }" ;;
     esac
   done < <(pass ls "${pass_item}")
 
   # we *have* to have pulled an akid and secret at this point.
-  { [[ "${akid}" ]] && [[ "${secret}" ]] ; } || { printf 'could not retrieve AWS credentials from password item\n' 1>&2 ; exit 1 ; }
-  kva=("AccessKeyId" "${akid}" "SecretAccessKey" "${secret}")
+  { [[ "${AccessKeyId}" ]] && [[ "${SecretAccessKey}" ]] ; } || { printf 'could not retrieve AWS credentials from password item\n' 1>&2 ; exit 1 ; }
 
   # handle needing a session token...
+  # this will *replace* the secret and akid
+  # also, you better trust the `aws` and `jq` commands!
+  while getopts "m" _opt ; do
+    case "${_opt}" in
+      m) # mfa
+        tokencode="$(pass otp "${pass_item}")"
+        eval "$(\
+          AWS_SECRET_ACCESS_KEY="${SecretAccessKey}" \
+          AWS_ACCESS_KEY_ID="${AccessKeyId}" \
+          aws sts get-session-token --serial-number "${mfaser}" --token-code "${tokencode}" | \
+            jq -r '.Credentials | to_entries[] | "printf -v \(.key) \"\(.value)\";"' \
+        )"
+      ;;
+      *)
+      cat <<EOF>&2
+supported options:
+ -m : use mfa via pass otp (uses the same password store item)
+EOF
+      ;;
+    esac
+  done
+
+  # compose kva now.
+  kva=("AccessKeyId" "${AccessKeyId}" "SecretAccessKey" "${SecretAccessKey}")
+  [[ "${SessionToken}" ]] && kva=("${kva[@]}" "SessionToken" "${SessionToken}" "Expiration" "${Expiration}")
 
   preamble
   kvp "${kva[@]}"
@@ -72,9 +96,9 @@ get_shell () {
     printf '[%s]\n' 'default'
     # munge the credproc format to a shared credentials file format...
     aws_credproc "${@}" | jq -r \
-      '. + {"aws_access_key_id": .AccessKeyId} | . + {"aws_secret_access_key": .SecretAccessKey} | del(.AccessKeyId) | del(.SecretAccessKey) | del(.Version) | to_entries[] | "\(.key) = \(.value)"'
+      '.aws_access_key_id = .AccessKeyId | .aws_secret_access_key = .SecretAccessKey | del(.AccessKeyId) | del(.SecretAccessKey) | del(.Version) | to_entries[] | "\(.key) = \(.value)"'
   } > "${PASS_AWS_SHARED_CREDENTIALS_FILE}"
-  export AWS_SHARED_CREDENTIAL_FILE="${PASS_AWS_SHARED_CREDENTIALS_FILE}"
+  export AWS_SHARED_CREDENTIALS_FILE="${PASS_AWS_SHARED_CREDENTIALS_FILE}"
   export AWS_PROFILE="default"
   cd "${opwd}" || { printf 'could not return to CWD for shell execution??' 1>&2 ; exit 1 ; }
   bash -i
