@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 set -e
 set -o pipefail
-set -x
 
 # handle aws credentials, mostly used with `credentials_process` in AWS sdk `config` files.
 CREDPROC_VERSION="1" # constant for the SDK handoff
