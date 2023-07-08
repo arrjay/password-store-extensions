@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+set -e
+set -o pipefail
+set -x
+
+# handle aws credentials, mostly used with `credentials_process` in AWS sdk `config` files.
+CREDPROC_VERSION="1" # constant for the SDK handoff
+
+# first, go to the password store directory. save the old directory for get_shell.
+opwd="${PWD}"
+cd "${PREFIX}" || { printf 'could not return to password store PREFIX\n' 1>&2 ; exit 1 ; }
+
+type jq 2>/dev/null 1>&2 || { printf 'jq required, please add to PATH\n' 1>&2 ; exit 1 ; }
+
+# all the below stuff is explicitly using the builtin so that it doesn't start a process revealing secrets.
+# pre, post printing
+preamble () {
+  builtin printf '%s\n' '{' '  "Version": '"${CREDPROC_VERSION}"','
+}
+
+postfix () {
+  builtin printf '%s\n' '}'
+}
+
+# handle a slug of arguments as k/v printing
+kvp () {
+  # handle everything except the last two...
+  while [ "${#}" -gt 2 ] ; do
+    builtin printf '  "%s": "%s",\n' "${1}" "${2}"
+    shift ; shift
+  done
+  # and print the last two now.
+  builtin printf '  "%s": "%s"\n' "${1}" "${2}"
+}
+
+# handle aws credentials
+aws_credproc () {
+  local pass_item="${1}"
+  local line akid secret mfaser kva
+  while read -r line ; do
+    case "${line}" in
+      "AWS_MFA_SERIAL: "*) mfaser="${line#AWS_MFA_SERIAL: }" ;;
+      "AWS_ACCESS_KEY_ID: "*) akid="${line#AWS_ACCESS_KEY_ID: }" ;;
+      "AWS_SECRET_ACCESS_KEY: "*) secret="${line#AWS_SECRET_ACCESS_KEY: }" ;;
+    esac
+  done < <(pass ls "${pass_item}")
+  # we *have* to have pulled an akid and secret at this point.
+  { [[ "${akid}" ]] && [[ "${secret}" ]] ; } || { printf 'could not retrieve AWS credentials from password item\n' 1>&2 ; exit 1 ; }
+  kva=("AccessKeyId" "${akid}" "SecretAccessKey" "${secret}")
+  preamble
+  kvp "${kva[@]}"
+  postfix
+}
+
+# if we do make an AWS_SHARED_CREDENTIALS_FILE, clean it up.
+cleanup () {
+  [ -n "${PASS_AWS_SHARED_CREDENTIALS_FILE}" ] && rm "${PASS_AWS_SHARED_CREDENTIALS_FILE}"
+}
+
+trap cleanup EXIT ERR
+
+# start an interactive shell via AWS_SHARED_CREDENTIALS_FILE
+get_shell () {
+  local pass_item="${1}"
+  PASS_AWS_SHARED_CREDENTIALS_FILE=$(mktemp /dev/shm/cr.XXXXXX)
+  {
+    printf '[%s]\n' 'default'
+    # munge the credproc format to a shared credentials file format...
+    aws_credproc "${pass_item}" | jq -r \
+      '. + {"aws_access_key_id": .AccessKeyId} | . + {"aws_secret_access_key": .SecretAccessKey} | del(.AccessKeyId) | del(.SecretAccessKey) | del(.Version) | to_entries[] | "\(.key) = \(.value)"'
+  } > "${PASS_AWS_SHARED_CREDENTIALS_FILE}"
+  export AWS_SHARED_CREDENTIAL_FILE="${PASS_AWS_SHARED_CREDENTIALS_FILE}"
+  export AWS_PROFILE="default"
+  cd "${opwd}" || { printf 'could not return to CWD for shell execution??' 1>&2 ; exit 1 ; }
+  bash -i
+}
+
+case "${1}" in
+  credproc) shift ; aws_credproc "${@}" ;;
+  shell)    shift ; get_shell "${@}"    ;;
+  *) cat <<EOF>&2
+credproc - return output appropriate for AWS SDK \`credential_process\`
+shell - assume shell with environment variables
+EOF
+  ;;
+esac
