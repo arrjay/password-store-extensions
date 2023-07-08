@@ -12,6 +12,7 @@ cd "${PREFIX}" || { printf 'could not return to password store PREFIX\n' 1>&2 ; 
 
 type jq 2>/dev/null 1>&2 || { printf 'jq required, please add to PATH\n' 1>&2 ; exit 1 ; }
 type aws 2>/dev/null 1>&2 || { printf 'aws required, please add to PATH\n' 1>&2 ; exit 1 ; }
+type date 2>/dev/null 1>&2 || { printf 'date required, please add to PATH\n' 1>&2 ; exit 1 ; }
 
 # all the below stuff is explicitly using the builtin so that it doesn't start a process revealing secrets.
 # pre, post printing
@@ -38,7 +39,29 @@ kvp () {
 aws_credproc () {
   local pass_item="${1}"
   shift
-  local line AccessKeyId SecretAccessKey SessionToken Expiration mfaser kva tokencode _opt OPTARG
+  local line AccessKeyId SecretAccessKey SessionToken Expiration mfaser kva tokencode _opt OPTARG OPTIND use_mfa rolesrc
+
+  while getopts "mr:" _opt ; do
+    case "${_opt}" in
+     m) # mfa
+       use_mfa=1
+     ;;
+     r) # role
+       rolesrc="${OPTARG}"
+     ;;
+     *) # halp
+     cat <<EOF>&2
+supported options:
+ -m : use mfa via pass otp (uses the same password store item)
+ -r ROLE : assume role after getting creds (and mfa)
+EOF
+      exit 1
+      ;;
+    esac
+  done
+  shift "$((OPTIND-1))"
+
+  # read the password store item for starting values.
   while read -r line ; do
     case "${line}" in
       "AWS_MFA_SERIAL: "*) mfaser="${line#AWS_MFA_SERIAL: }" ;;
@@ -50,30 +73,31 @@ aws_credproc () {
   # we *have* to have pulled an akid and secret at this point.
   { [[ "${AccessKeyId}" ]] && [[ "${SecretAccessKey}" ]] ; } || { printf 'could not retrieve AWS credentials from password item\n' 1>&2 ; exit 1 ; }
 
-  # handle needing a session token...
+  # handle needing a session token (mfa)...
   # this will *replace* the secret and akid
   # also, you better trust the `aws` and `jq` commands!
-  while getopts "m" _opt ; do
-    case "${_opt}" in
-      m) # mfa
-        [[ "${mfaser}" ]] || { printf 'could not retrieve MFA device serial from password item\n' 1>&2 ; exit 1 ; }
-        tokencode="$(pass otp "${pass_item}")"
-        [[ "${tokencode}" ]] || { printf 'could not get OTP code from password item\n' 1>&2 ; exit 1 ; }
-        eval "$(\
-          AWS_SECRET_ACCESS_KEY="${SecretAccessKey}" \
-          AWS_ACCESS_KEY_ID="${AccessKeyId}" \
-          aws sts get-session-token --serial-number "${mfaser}" --token-code "${tokencode}" | \
-            jq -r '.Credentials | to_entries[] | "printf -v \(.key) \"\(.value)\";"' \
-        )"
-      ;;
-      *)
-      cat <<EOF>&2
-supported options:
- -m : use mfa via pass otp (uses the same password store item)
-EOF
-      ;;
-    esac
-  done
+  [[ "${use_mfa}" -eq 1 ]] && {
+    [[ "${mfaser}" ]] || { printf 'could not retrieve MFA device serial from password item\n' 1>&2 ; exit 1 ; }
+    tokencode="$(pass otp "${pass_item}")"
+    [[ "${tokencode}" ]] || { printf 'could not get OTP code from password item\n' 1>&2 ; exit 1 ; }
+    eval "$(\
+      AWS_SECRET_ACCESS_KEY="${SecretAccessKey}" \
+      AWS_ACCESS_KEY_ID="${AccessKeyId}" \
+      aws sts get-session-token --serial-number "${mfaser}" --token-code "${tokencode}" | \
+        jq -r '.Credentials | to_entries[] | "printf -v \(.key) \"\(.value)\";"' \
+    )"
+  }
+
+  # handle assuming a role. this could *also* replace your tokens ;)
+  [[ "${rolesrc}" ]] && {
+    eval "$(\
+      AWS_SECRET_ACCESS_KEY="${SecretAccessKey}" \
+      AWS_ACCESS_KEY_ID="${AccessKeyId}" \
+      AWS_SESSION_TOKEN="${SessionToken}" \
+      aws sts assume-role --role-arn "${rolesrc}" --role-session-name "pass-$(date +%s)" | \
+        jq -r '.Credentials|to_entries[]|"printf -v \(.key) \"\(.value)\";"' \
+    )"
+  }
 
   # compose kva now.
   kva=("AccessKeyId" "${AccessKeyId}" "SecretAccessKey" "${SecretAccessKey}")
