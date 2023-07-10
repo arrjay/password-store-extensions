@@ -274,7 +274,7 @@ load_ssh_key () {
   get_pass_sshkey "${item}" || return 1
   get_pass_sshphrase "${item}"
   # handle forcing ssh-add to use our askpass, if we have it.
-  if [ "${askpass_exec}" ] ; then
+  if [[ "${askpass_exec}" ]] ; then
     ssh-add "${ssh_key}" < /dev/null
   else
     ssh-add "${ssh_key}"
@@ -362,10 +362,30 @@ munge_label () {
 }
 
 case "${_arg_verb}" in
-  showkey)
+  showpriv)
     err_req_item
     err_req_privkey
     cat "${ssh_key}"
+  ;;
+  showphrase)
+    err_req_item
+    err_req_privkey
+    get_pass_sshphrase "${_arg_item}"
+    if [[ "${askpass_exec}" ]] ; then
+      "${askpass_exec}"
+    else
+      { printf 'no passphrase found in password item\n' 1>&2 ; exit 1 ; }
+    fi
+  ;;
+  pubkey)
+    err_req_item
+    err_req_privkey
+    get_pass_sshphrase "${_arg_item}"
+    if [[ "${askpass_exec}" ]] ; then
+      ssh-keygen -y -f "${ssh_key}" < /dev/null
+    else
+      ssh-keygen -y -f "${ssh_key}"
+    fi
   ;;
   exec|run|shell)
     err_req_item
