@@ -131,9 +131,11 @@ get_shell () {
   bash -i
 }
 
-case "${1}" in
-  credproc) shift ; aws_credproc "${@}" ;;
-  shell)    shift ; get_shell "${@}"    ;;
+verb="${1}" ; shift
+
+case "${verb}" in
+  credproc) aws_credproc "${@}" ;;
+  shell)    get_shell "${@}"    ;;
   *) cat <<EOF>&2
 credproc - return output appropriate for AWS SDK \`credential_process\`
 shell - assume shell with environment variables
