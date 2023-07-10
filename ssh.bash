@@ -322,6 +322,15 @@ setup_and_exec () {
   ${_arg_exec}
 }
 
+# fatally exit the script if we fail this
+err_req_item () {
+  [[ "${_arg_item}" ]] || { printf 'password item (-i, --item) required\n' 1>&2 ; exit 1 ; }
+}
+
+err_req_privkey () {
+  get_pass_sshkey "${_arg_item}" || { printf 'did not find SSH key in item %s\n' "${_arg_item}" 1>&2 ; exit 1 ; }
+}
+
 # support function for my common case of pass encoding on top of a two-dot hostname.
 munge_twodots () {
   local label_in="${1}"
@@ -353,8 +362,13 @@ munge_label () {
 }
 
 case "${_arg_verb}" in
+  showkey)
+    err_req_item
+    err_req_privkey
+    cat "${ssh_key}"
+  ;;
   exec|run|shell)
-    [[ "${_arg_item}" ]] || { printf 'password item (-i, --item) required' 1>&2 ; exit 1 ; }
+    err_req_item
     setup_and_exec
   ;;
   proxy)
