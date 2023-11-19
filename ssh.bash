@@ -9,8 +9,8 @@
 # ARG_OPTIONAL_SINGLE([exec],[c],[for exec/run/shell, execute command string],[$SHELL -i])
 # ARG_OPTIONAL_SINGLE([item],[i],[password item to use],[])
 # ARG_OPTIONAL_BOOLEAN([passthrough],[],[if pulling an SSH key out of pass does not work, continue processing, but swap in $SSH_AGENT_SOCK instead of creating a transient agent],[off])
-# ARG_POSITIONAL_SINGLE([verb],[sub-command to perform],[])
-# ARG_DEFAULTS_POS()
+# ARG_POSITIONAL_SINGLE([verb],[sub-command to perform])
+# ARG_DEFAULTS_POS([])
 # ARG_HELP([ssh key/agent integration for password-store],[],[?])
 # ARGBASH_GO()
 # needed because of Argbash --> m4_ignore([
