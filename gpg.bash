@@ -12,7 +12,7 @@
 # ARG_OPTIONAL_SINGLE([storepath],[S],[default storage path for generated secrets],[s/gpg])
 # ARG_OPTIONAL_BOOLEAN([identlink],[I],[create symlinks to track GPG identities easier],[on])
 # ARG_POSITIONAL_SINGLE([verb],[<help message (optional)>])
-# ARG_DEFAULTS_POS()
+# ARG_DEFAULTS_POS([])
 # ARG_HELP([gpg (key) operations for password-store])
 # ARGBASH_GO()
 # needed because of Argbash --> m4_ignore([
@@ -236,7 +236,7 @@ SEARCHPATHS=("${_arg_storepath}")
 D='-----'
 
 # begin non-argument script ;)
-for cmd in pass mktemp awk gpgconf tr ; do
+for cmd in pass mktemp awk gpgconf tr wc ; do
   type "${cmd}" 2>/dev/null 1>&2 || { printf '%s required, please add to PATH\n' "${cmd}" 1>&2 ; exit 1 ; }
 done
 
@@ -306,7 +306,7 @@ setup_and_exec () {
 
 # fatally exit the script if we fail this
 err_req_item () {
-  [[ "${_arg_item}" ]] || { printf '%s\n' 'password item (-i --item) required' 1>&2 ; exit 1 ; }
+  [[ "${_arg_id}" ]] || { printf '%s\n' 'password item (-i --item) required' 1>&2 ; exit 1 ; }
 }
 err_req_name () {
   [[ "${_arg_name}" ]] || { printf '%s\n' 'name (-N --name) required' 1>&2 ; exit 1 ; }
@@ -389,7 +389,24 @@ gpg_export_keyset () {
 }
 
 gpg_import_keyset () {
-:
+  local item="${1}"
+  local count
+  pull_pass_item "${item}"
+  head -n1 "${pass_data}/item" > "${pass_data}/string"
+  awk "/^${D}BEGIN OWNER TRUST BLOCK${D}/{f=1;next}/^${D}END OWNER TRUST BLOCK${D}/{f=0}f" < "${pass_data}/item" > "${pass_data}/ownertrust"
+  awk "/^${D}BEGIN PGP PRIVATE KEY BLOCK${D}/{f=1}/^${D}END PGP PRIVATE KEY BLOCK${D}/{print;f=0}f" < "${pass_data}/item" > "${pass_data}/private"
+  # we carefully step around the revocation certificate...
+  awk "/^${D}BEGIN PGP PUBLIC KEY BLOCK${D}/{f=1}/^${D}END PGP PUBLIC KEY BLOCK${D}/{if (f==1) {print;f=0};}f" < "${pass_data}/item" > "${pass_data}/public"
+  # we splice in the tail by couting most of the lines we've exported... (this is probably the revocation certificate)
+  count="$(wc -l "${pass_data}/ownertrust" "${pass_data}/private" "${pass_data}/public" | awk 'END { print $1}')"
+  # but we need to account for the ownertrust header/footer and password string.
+  count=$((count + 4))
+  tail "-n+${count}" "${pass_data}/item" > "${pass_data}/trailer"
+
+  # now that we have the *files* we can wire up gpg.
+  gpg --import "${pass_data}/public"
+  gpg --import-ownertrust "${pass_data}/ownertrust"
+  gpg --passphrase-file "${pass_data}/string" --pinentry-mode loopback --import "${pass_data}/private"
 }
 
 # GPG is from pass
@@ -397,13 +414,17 @@ case "${_arg_verb}" in
   generate)
     err_req_name
     err_req_email
-    gpg_genkey_data "${_arg_ciphertype}" | "${GPG}" --gen-key --batch
+    gpg_genkey_data "${_arg_ciphertype}" | "${GPG}" --gen-key --batch 2>/dev/null 1>&2
+    # gpg_export_keyset creates the pass item...
     grip=$(gpg_export_keyset)
-    pass insert -m "${_arg_storepath}/${grip}" < "${pass_data}/item"
+    # we stomped on stdout here because the user doesn't get to _insert_ a password.
+    pass insert -m "${_arg_storepath}/${grip}" < "${pass_data}/item" 2>/dev/null 1>&2
+    # show the passdb modification in git though (assumes git-backing)
+    (cd "${PREFIX}/${_arg_storepath}" && git log -1 HEAD --oneline)
     # this line *requires* the pass-ln extension from https://github.com/radian-software/pass-ln
     pass ln "${_arg_storepath}/${grip}" "${_arg_storepath}/${_arg_email}"
   ;;
-  showpriv)
+  privkey)
     err_req_item
     err_req_privkey
   ;;
@@ -413,6 +434,7 @@ case "${_arg_verb}" in
   ;;
   shell)
     err_req_item
+    gpg_import_keyset "${_arg_id}"
     setup_and_exec
   ;;
 esac
