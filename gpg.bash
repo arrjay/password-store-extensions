@@ -373,6 +373,22 @@ gpg_print_fpr () {
 }
 
 # GPG is from pass
+# just...grab the first uid we find.
+gpg_grab_uid () {
+  local line
+  local parts
+  while read -r line ; do
+    case "${line}" in
+      uid*)
+        IFS=: read -r -a parts <<<"${line}"
+        echo "${parts[9]}"
+        return 0
+      ;;
+    esac
+  done < <("${GPG}" --list-keys --with-colons --with-fingerprint)
+}
+
+# GPG is from pass
 gpg_export_keyset () {
   {
     cat "${pass_data}/string"
@@ -391,6 +407,7 @@ gpg_export_keyset () {
 gpg_import_keyset () {
   local item="${1}"
   local count
+  local uid
   pull_pass_item "${item}"
   head -n1 "${pass_data}/item" > "${pass_data}/string"
   awk "/^${D}BEGIN OWNER TRUST BLOCK${D}/{f=1;next}/^${D}END OWNER TRUST BLOCK${D}/{f=0}f" < "${pass_data}/item" > "${pass_data}/ownertrust"
@@ -407,6 +424,11 @@ gpg_import_keyset () {
   "${GPG}" --import "${pass_data}/public"
   "${GPG}" --import-ownertrust "${pass_data}/ownertrust"
   "${GPG}" --passphrase-file "${pass_data}/string" --pinentry-mode loopback --import "${pass_data}/private"
+
+  # finally, return the grip we imported
+  # we don't, uh, necessarily work with multiple keys here.
+  uid="$(gpg_grab_uid)"
+  gpg_print_fpr "${uid}"
 }
 
 # GPG is from pass
@@ -426,15 +448,18 @@ case "${_arg_verb}" in
   ;;
   privkey)
     err_req_item
-    err_req_privkey
+    uid="$(gpg_import_keyset "${_arg_id}")"
+    "${GPG}" --batch --passphrase-fd 0 --pinentry-mode loopback --armor --export-secret-key "${uid}" < "${pass_data}/string"
   ;;
   pubkey)
     err_req_item
-    err_req_privkey
+    uid="$(gpg_import_keyset "${_arg_id}")"
+    "${GPG}" --batch --passphrase-fd 0 --pinentry-mode loopback --armor --export "${uid}" < "${pass_data}/string"
   ;;
   # this one shortcuts and just returns the first line of the item
   phrase)
     err_req_item
+    pull_pass_item "${_arg_id}"
     head -n1 "${pass_data}/item"
   ;;
   shell)
