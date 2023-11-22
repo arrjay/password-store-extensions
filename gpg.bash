@@ -236,7 +236,7 @@ SEARCHPATHS=("${_arg_storepath}")
 D='-----'
 
 # begin non-argument script ;)
-for cmd in pass mktemp awk gpgconf tr wc ; do
+for cmd in pass mktemp awk gpgconf tr wc head ; do
   type "${cmd}" 2>/dev/null 1>&2 || { printf '%s required, please add to PATH\n' "${cmd}" 1>&2 ; exit 1 ; }
 done
 
@@ -431,6 +431,11 @@ case "${_arg_verb}" in
   pubkey)
     err_req_item
     err_req_privkey
+  ;;
+  # this one shortcuts and just returns the first line of the item
+  phrase)
+    err_req_item
+    head -n1 "${pass_data}/item"
   ;;
   shell)
     err_req_item
