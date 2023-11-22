@@ -404,9 +404,9 @@ gpg_import_keyset () {
   tail "-n+${count}" "${pass_data}/item" > "${pass_data}/trailer"
 
   # now that we have the *files* we can wire up gpg.
-  gpg --import "${pass_data}/public"
-  gpg --import-ownertrust "${pass_data}/ownertrust"
-  gpg --passphrase-file "${pass_data}/string" --pinentry-mode loopback --import "${pass_data}/private"
+  "${GPG}" --import "${pass_data}/public"
+  "${GPG}" --import-ownertrust "${pass_data}/ownertrust"
+  "${GPG}" --passphrase-file "${pass_data}/string" --pinentry-mode loopback --import "${pass_data}/private"
 }
 
 # GPG is from pass
