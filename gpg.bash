@@ -13,6 +13,7 @@
 # ARG_OPTIONAL_BOOLEAN([identlink],[I],[create symlinks to track GPG identities easier],[on])
 # ARG_OPTIONAL_SINGLE([importkeys],[K],[import additional keys to pass-wrapped GPG],[$PASS_GPG_IMPORT_FILE])
 # ARG_OPTIONAL_SINGLE([importtrust],[O],[import ownertrust file],[$PASS_GPG_OWNERTRUST_FILE])
+# ARG_OPTIONAL_BOOLEAN([quiet],[Q],[attempt to make GPG quieter in passthrough])
 # ARG_POSITIONAL_INF([verb],[action],[0])
 # ARG_DEFAULTS_POS([])
 # ARG_HELP([gpg (key) operations for password-store])
@@ -34,7 +35,7 @@ die()
 
 begins_with_short_option()
 {
-	local first_option all_short_options='uNECLXcSIKOh'
+	local first_option all_short_options='uNECLXcSIKOQh'
 	first_option="${1:0:1}"
 	test "$all_short_options" = "${all_short_options/$first_option/}" && return 1 || return 0
 }
@@ -54,12 +55,13 @@ _arg_storepath="s/gpg"
 _arg_identlink="on"
 _arg_importkeys="$PASS_GPG_IMPORT_FILE"
 _arg_importtrust="$PASS_GPG_OWNERTRUST_FILE"
+_arg_quiet="off"
 
 
 print_help()
 {
 	printf '%s\n' "gpg (key) operations for password-store"
-	printf 'Usage: %s [-u|--id <arg>] [-N|--name <arg>] [-E|--email <arg>] [-C|--ciphertype <arg>] [-L|--passlength <arg>] [-X|--(no-)nosym] [-c|--exec <arg>] [-S|--storepath <arg>] [-I|--(no-)identlink] [-K|--importkeys <arg>] [-O|--importtrust <arg>] [-h|--help] [<verb-1>] ... [<verb-n>] ...\n' "$0"
+	printf 'Usage: %s [-u|--id <arg>] [-N|--name <arg>] [-E|--email <arg>] [-C|--ciphertype <arg>] [-L|--passlength <arg>] [-X|--(no-)nosym] [-c|--exec <arg>] [-S|--storepath <arg>] [-I|--(no-)identlink] [-K|--importkeys <arg>] [-O|--importtrust <arg>] [-Q|--(no-)quiet] [-h|--help] [<verb-1>] ... [<verb-n>] ...\n' "$0"
 	printf '\t%s\n' "<verb>: action"
 	printf '\t%s\n' "-u, --id: gpg/pass id to use (no default)"
 	printf '\t%s\n' "-N, --name: gpg identity name for creation (no default)"
@@ -72,6 +74,7 @@ print_help()
 	printf '\t%s\n' "-I, --identlink, --no-identlink: create symlinks to track GPG identities easier (on by default)"
 	printf '\t%s\n' "-K, --importkeys: import additional keys to pass-wrapped GPG (default: '$PASS_GPG_IMPORT_FILE')"
 	printf '\t%s\n' "-O, --importtrust: import ownertrust file (default: '$PASS_GPG_OWNERTRUST_FILE')"
+	printf '\t%s\n' "-Q, --quiet, --no-quiet: attempt to make GPG quieter in passthrough (off by default)"
 	printf '\t%s\n' "-h, --help: Prints help"
 }
 
@@ -206,6 +209,18 @@ parse_commandline()
 			-O*)
 				_arg_importtrust="${_key##-O}"
 				;;
+			-Q|--no-quiet|--quiet)
+				_arg_quiet="on"
+				test "${1:0:5}" = "--no-" && _arg_quiet="off"
+				;;
+			-Q*)
+				_arg_quiet="on"
+				_next="${_key##-Q}"
+				if test -n "$_next" -a "$_next" != "$_key"
+				then
+					{ begins_with_short_option "$_next" && shift && set -- "-Q" "-${_next}" "$@"; } || die "The short option '$_key' can't be decomposed to ${_key:0:2} and -${_key:2}, because ${_key:0:2} doesn't accept value and '-${_key:2:1}' doesn't correspond to a short option."
+				fi
+				;;
 			-h|--help)
 				print_help
 				exit 0
@@ -299,6 +314,11 @@ case "${0}" in
           shift 2
           break
         ;;
+        --verify)
+          passargs=("${passargs[@]}" -Q)
+          shift
+          break
+        ;;
         --)
           shift
           break
@@ -344,12 +364,12 @@ exit_commands=("cleanup_gpg" "${exit_commands[@]}")
 
 # GPG is from pass
 start_gpg () {
-  gpg-agent --homedir "${GNUPGHOME}" --daemon
+  gpg-agent --homedir "${GNUPGHOME}" --daemon > /dev/null 2>&1
   [ "${_arg_importkeys}" ] && {
-    "${GPG}" --import < "${_arg_importkeys}"
+    "${GPG}" --import < "${_arg_importkeys}" > /dev/null 2>&1
   }
   [ "${_arg_importtrust}" ] && {
-    "${GPG}" --import-ownertrust < "${_arg_importtrust}"
+    "${GPG}" --import-ownertrust < "${_arg_importtrust}" > /dev/null 2>&1
   }
 }
 
@@ -547,10 +567,11 @@ case "${_arg_verb[0]}" in
     pt_args=()
     [[ "${_arg_id}" ]] && {
       gpg_import_keyset "${_arg_id}" > /dev/null 2>&1 || exit 1
-      pt_args=("${pt_args[@]}" --passphrase-file "${pass_data}/string")
+      pt_args=("${pt_args[@]}" --pinentry-mode loopback --passphrase-file "${pass_data}/string")
     }
     start_gpg
-    "${GPG}" --pinentry-mode loopback "${pt_args[@]}" "${_arg_verb[@]:1}"
+    [[ "${_arg_quiet}" == "on" ]] && exec 2>/dev/null # the script I have to validate signatures whines about gpg doing trustdb updates...
+    "${GPG}" "${pt_args[@]}" "${_arg_verb[@]:1}"
   ;;
   help|*)
     print_help
