@@ -236,15 +236,16 @@ case "${0}" in
   *)
     # unfortunately, we need to grab the id and pull it over from gpg to us
     gpgargs=("${@}")
+    passargs=()
     # and to do _that_, we parse all the gpg options.
     # option mess is from https://stackoverflow.com/questions/192249/how-do-i-parse-command-line-arguments-in-bash
-    ! parser="$(getopt --options=bsau: --longoptions=status-fd: --name "$0" -- "$@")"
+    ! parser="$(getopt --options=bsau: --longoptions=status-fd:,verify,keyid-format: --name "$0" -- "$@")"
     [[ "${PIPESTATUS[0]}" -ne 0 ]] && exit 2
     eval set -- "$parser"
     while true ; do
       case "$1" in
         -u)
-          lid="$2"
+          passargs=("${passargs[@]}" -u "${2}")
           shift 2
           break
         ;;
@@ -258,7 +259,7 @@ case "${0}" in
         ;;
       esac
     done
-    exec pass gpg passthrough -u "${lid}" "${gpgargs[@]}"
+    exec pass gpg passthrough "${passargs[@]}" "${gpgargs[@]}"
   ;;
 esac
 
@@ -494,10 +495,11 @@ case "${_arg_verb[0]}" in
     setup_and_exec
   ;;
   passthrough)
-    err_req_item
-    gpg_import_keyset "${_arg_id}"
-    # this removes the first verb - 'passthrough' and hands the rest to GPG
-    "${GPG}" --pinentry-mode loopback --passphrase-file "${pass_data}/string" "${_arg_verb[@]:1}"
+    # this removes the first verb - 'passthrough' and hands the rest to GPG...
+    # actually, if we have a user ID to work with, set up the passphrase file.
+    pt_args=()
+    [[ "${_arg_id}" ]] && pt_args=("${pt_args[@]}" --passphrase-file "${pass_data}/string")
+    "${GPG}" --pinentry-mode loopback "${pt_args[@]}" "${_arg_verb[@]:1}"
   ;;
   help|*)
     print_help
