@@ -498,7 +498,10 @@ case "${_arg_verb[0]}" in
     # this removes the first verb - 'passthrough' and hands the rest to GPG...
     # actually, if we have a user ID to work with, set up the passphrase file.
     pt_args=()
-    [[ "${_arg_id}" ]] && pt_args=("${pt_args[@]}" --passphrase-file "${pass_data}/string")
+    [[ "${_arg_id}" ]] && {
+      gpg_import_keyset "${_arg_id}" > /dev/null 2>&1 || exit 1
+      pt_args=("${pt_args[@]}" --passphrase-file "${pass_data}/string")
+    }
     "${GPG}" --pinentry-mode loopback "${pt_args[@]}" "${_arg_verb[@]:1}"
   ;;
   help|*)
