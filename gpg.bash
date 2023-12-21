@@ -364,6 +364,7 @@ exit_commands=("cleanup_gpg" "${exit_commands[@]}")
 
 # GPG is from pass
 start_gpg () {
+  # this may return nonzero if we already ran gpg inside...
   gpg-agent --homedir "${GNUPGHOME}" --daemon > /dev/null 2>&1
   [ "${_arg_importkeys}" ] && {
     "${GPG}" --import < "${_arg_importkeys}" > /dev/null 2>&1
@@ -371,6 +372,7 @@ start_gpg () {
   [ "${_arg_importtrust}" ] && {
     "${GPG}" --import-ownertrust < "${_arg_importtrust}" > /dev/null 2>&1
   }
+  return 0 # so we're just gonna try to carry on.
 }
 
 cleanup_pass_data () {
@@ -564,14 +566,16 @@ case "${_arg_verb[0]}" in
   passthrough)
     # this removes the first verb - 'passthrough' and hands the rest to GPG...
     # actually, if we have a user ID to work with, set up the passphrase file.
+    start_gpg
     pt_args=()
     [[ "${_arg_id}" ]] && {
       gpg_import_keyset "${_arg_id}" > /dev/null 2>&1 || exit 1
       pt_args=("${pt_args[@]}" --pinentry-mode loopback --passphrase-file "${pass_data}/string")
     }
-    start_gpg
     [[ "${_arg_quiet}" == "on" ]] && exec 2>/dev/null # the script I have to validate signatures whines about gpg doing trustdb updates...
-    "${GPG}" "${pt_args[@]}" "${_arg_verb[@]:1}"
+    # have I mentioned I hate gpg? the first argument is an operation and the rest are _options_. the *last* argument could be a file.
+    # mix in the password store options too.
+    "${GPG}" "${_arg_verb[@]:1:1}" "${pt_args[@]}" "${_arg_verb[@]:2}"
   ;;
   help|*)
     print_help
