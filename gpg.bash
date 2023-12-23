@@ -14,7 +14,7 @@
 # ARG_OPTIONAL_SINGLE([importkeys],[K],[import additional keys to pass-wrapped GPG],[$PASS_GPG_IMPORT_FILE])
 # ARG_OPTIONAL_SINGLE([importtrust],[O],[import ownertrust file],[$PASS_GPG_OWNERTRUST_FILE])
 # ARG_OPTIONAL_BOOLEAN([quiet],[Q],[attempt to make GPG quieter in passthrough])
-# ARG_POSITIONAL_INF([verb],[action],[0])
+# ARG_POSITIONAL_INF([verb],[generate,privkey,pubkey,phrase,shell,passthrough],[0])
 # ARG_DEFAULTS_POS([])
 # ARG_HELP([gpg (key) operations for password-store])
 # ARGBASH_GO()
@@ -62,7 +62,7 @@ print_help()
 {
 	printf '%s\n' "gpg (key) operations for password-store"
 	printf 'Usage: %s [-u|--id <arg>] [-N|--name <arg>] [-E|--email <arg>] [-C|--ciphertype <arg>] [-L|--passlength <arg>] [-X|--(no-)nosym] [-c|--exec <arg>] [-S|--storepath <arg>] [-I|--(no-)identlink] [-K|--importkeys <arg>] [-O|--importtrust <arg>] [-Q|--(no-)quiet] [-h|--help] [<verb-1>] ... [<verb-n>] ...\n' "$0"
-	printf '\t%s\n' "<verb>: action"
+	printf '\t%s\n' "<verb>: generate,privkey,pubkey,phrase,shell,passthrough"
 	printf '\t%s\n' "-u, --id: gpg/pass id to use (no default)"
 	printf '\t%s\n' "-N, --name: gpg identity name for creation (no default)"
 	printf '\t%s\n' "-E, --email: gpg identity email for creation (no default)"
