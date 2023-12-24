@@ -540,7 +540,7 @@ case "${_arg_verb[0]}" in
     # show the passdb modification in git though (assumes git-backing)
     (cd "${PREFIX}/${_arg_storepath}" && git log -1 HEAD --oneline)
     # this line *requires* the pass-ln extension from https://github.com/radian-software/pass-ln
-    pass ln "${_arg_storepath}/${grip}" "${_arg_storepath}/${_arg_email}"
+    [[ "${_arg_identlink}" == "on" ]] && pass ln "${_arg_storepath}/${grip}" "${_arg_storepath}/${_arg_email}"
   ;;
   privkey)
     err_req_item
