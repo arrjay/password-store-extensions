@@ -275,37 +275,60 @@ op signin || exit 1
 case "${_arg_direction}" in
   download)
     [[ "${_arg_store_item}" ]] && {
-		tfile="$(mktemp /dev/shm/op-data.XXXXXXXX)"
-		pass_candidate="$(mktemp /dev/shm/pass-data.XXXXXXX)"
-		: > "${pass_candidate}"
-		{
-		  op item get "${_arg_op_item}" --vault "${_arg_op_vault}" --format json
-		} > "${tfile}"
-		unset username
-		unset url
-		unset op_id
-		unset itemtime
-		# password
-		jq -r '.fields[]|select(.id=="password").value' < "${tfile}" >> "${pass_candidate}"
-		# username
-		username="$(jq -r '.fields[]|select(.id=="username").value' < "${tfile}")"
-		[[ "${username}" ]] && printf 'Username: %s\n' "${username}" >> "${pass_candidate}"
-		# OTP
-		jq -r '.fields[]|select(.type=="OTP").value' < "${tfile}" >> "${pass_candidate}"
-		# URL
-		url="$(jq -r '.urls[]|select(.primary==true).href' < "${tfile}")"
-		[[ "${url}" ]] && printf 'URL: %s\n' "${url}" >> "${pass_candidate}"
-		# 1password id
-		op_id="$(jq -r '.id' < "${tfile}")"
-		printf '1password-id: %s\n' "${op_id}" >> "${pass_candidate}"
-		# modification date
-		itemtime="$(jq -r '.updated_at' < "${tfile}")"
-		# this...should DTRT?
-		GIT_COMMITTER_DATE="${itemtime}" pass insert -m -f "${_arg_store_item}" < "${pass_candidate}"
-		cat "${tfile}"
-		cat "${pass_candidate}"
-		rm "${tfile}" "${pass_candidate}"
-	}
+      tfile="$(mktemp /dev/shm/op-data.XXXXXXXX)"
+      pass_candidate="$(mktemp /dev/shm/pass-data.XXXXXXX)"
+      : > "${pass_candidate}"
+      {
+        op item get "${_arg_op_item}" --vault "${_arg_op_vault}" --format json
+      } > "${tfile}"
+      unset username
+      unset url
+      unset op_id
+      unset itemtime
+      # password
+      jq -r '.fields[]|select(.id=="password").value' < "${tfile}" >> "${pass_candidate}"
+      # username
+      username="$(jq -r '.fields[]|select(.id=="username").value' < "${tfile}")"
+      [[ "${username}" ]] && printf 'Username: %s\n' "${username}" >> "${pass_candidate}"
+      # OTP
+      jq -r '.fields[]|select(.type=="OTP").value' < "${tfile}" >> "${pass_candidate}"
+      # URL
+      url="$(jq -r '.urls[]|select(.primary==true).href' < "${tfile}")"
+      [[ "${url}" ]] && printf 'URL: %s\n' "${url}" >> "${pass_candidate}"
+      # 1password id
+      op_id="$(jq -r '.id' < "${tfile}")"
+      printf '1password-id: %s\n' "${op_id}" >> "${pass_candidate}"
+      # modification date
+      itemtime="$(jq -r '.updated_at' < "${tfile}")"
+      # this...should DTRT?
+      GIT_COMMITTER_DATE="${itemtime}" pass insert -m -f "${_arg_store_item}" < "${pass_candidate}"
+      cat "${tfile}"
+      cat "${pass_candidate}"
+      rm "${tfile}" "${pass_candidate}"
+    }
+    [[ "${_arg_store_directory}" ]] && {
+      # list everything, then go run download calls for the items
+      # we list everything using op item ids to get more info later
+      op_items=()
+      while IFS='\n' read -r vault_item ; do
+        op_items=("${op_items[@]}" "${vault_item}")
+      done < <(op item list --vault "${_arg_op_vault}" --format json | jq -r '.[].id')
+      # check for a matching op item in the directory already - if so, we're gonna update _that_
+      for id in "${op_items[@]}" ; do
+        pass_matches=()
+        # we want the password *items* that matched, without color from pass itself...
+        while IFS='\n' read -r pass_line ; do
+          case "${pass_line}" in
+            *:) pass_matches=("${pass_matches[@]}" "${pass_line%:}")
+          esac
+        done < <(PASSWORD_STORE_DIR="${PASSWORD_STORE_DIR}/${_arg_store_directory}" pass grep -q "1password-id: ${id}" | sed 's/\x1B\[[0-9;]\{1,\}[A-Za-z]//g')
+        # check for more than one item
+        [[ "${pass_matches[1]}" ]] && { printf '%s\n' 'We have multiple items with the same 1password-id:' "${pass_matches[@]}" 1>&2 ; exit 2 ; }
+        # check if that's a real item
+        [[ "${pass_matches[0]}" ]] && { echo "using existing item" ; }
+      done
+      echo "${op_items[*]}"
+    }
   ;;
 esac
 
