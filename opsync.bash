@@ -322,7 +322,15 @@ case "${_arg_direction}" in
       # this...should DTRT?
       create_pass_data "${pass_candidate}" "${_arg_op_vault}" "${_arg_op_item}"
       read -r itemtime < "${pass_candidate}.time"
-      GIT_COMMITTER_DATE="${itemtime}" pass insert -m -f "${_arg_store_item}" < "${pass_candidate}"
+      item_exists=yes
+      [[ -e "${PASSWORD_STORE_DIR}/${_arg_store_item}.gpg" ]] || { item_exists=no ; }
+      case "${item_exists}${_arg_overwrite}" in
+        yeson|no*)
+          GIT_COMMITTER_DATE="${itemtime}" pass insert -m -f "${_arg_store_item}" < "${pass_candidate}" >/dev/null
+        ;;
+        yesoff)
+        ;;
+      esac
       rm "${pass_candidate}" "${pass_candidate}.time"
     }
     [[ "${_arg_store_directory}" ]] && {
@@ -345,10 +353,10 @@ case "${_arg_direction}" in
         # check for more than one item
         [[ "${pass_matches[1]}" ]] && { printf '%s\n' 'We have multiple items with the same 1password-id:' "${pass_matches[@]}" 1>&2 ; exit 2 ; }
         # check if that's a real item
-        [[ "${pass_matches[0]}" ]] && { echo "using existing item" ; continue ; }
+        [[ "${pass_matches[0]}" ]] && store_item="${_arg_store_directory}/${pass_matches[0]}"
         # download a new item using the title
-        title="$(op item get "${id}" --vault "${_arg_op_vault}" --format json | jq -r .title)"
-        pass opsync --store-item "${_arg_store_directory}/${title}" --direction download --op-vault "${_arg_op_vault}" --op-user "${_arg_op_user}" --op-item "${id}"
+        [[ "${pass_matches[0]}" ]] && store_item="${_arg_store_directory}/$(op item get "${id}" --vault "${_arg_op_vault}" --format json | jq -r .title)"
+        pass opsync --store-item "${store_item}" --direction download --op-vault "${_arg_op_vault}" --op-user "${_arg_op_user}" --op-item "${id}"
       done
     }
   ;;
