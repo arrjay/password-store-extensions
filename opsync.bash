@@ -260,6 +260,12 @@ esac
 # wire up environment for 1password
 export OP_ACCOUNT="${_arg_op_user}"
 
+# these are all the 1password categories I could figure out from templates.
+ONEPASSWORD_CATEGORIES=( API_CREDENTIAL BANK_ACCOUNT CREDIT_CARD DATABASE
+ DOCUMENT DRIVER_LICENSE EMAIL_ACCOUNT IDENTITY LOGIN MEDICAL_RECORD MEMBERSHIP
+ SECURE_NOTE OUTDOOR_LICENSE PASSPORT PASSWORD REWARD_PROGRAM SERVER SSH_KEY
+ SOCIAL_SECURITY_NUMBER SOFTWARE_LICENSE WIRELESS_ROUTER )
+
 # argument checking...
 case "${_arg_direction}" in
   download)
@@ -296,6 +302,7 @@ create_pass_data () {
   local username=""
   local url=""
   local op_id=""
+  local op_category=""
   local itemtime=""
   # username
   username="$(jq -r '.fields[]|select(.id=="username").value' < "${tfile}")"
@@ -305,6 +312,9 @@ create_pass_data () {
   # URL
   url="$(jq -r '.urls[]|select(.primary==true).href' < "${tfile}")"
   [[ "${url}" ]] && printf 'URL: %s\n' "${url}" >> "${datafile}"
+  # 1password category
+  op_category="$(jq -r '.category' < "${tfile}")"
+  printf '1password-category: %s\n' "${op_category}" >> "${datafile}"
   # 1password id
   op_id="$(jq -r '.id' < "${tfile}")"
   printf '1password-id: %s\n' "${op_id}" >> "${datafile}"
@@ -312,6 +322,11 @@ create_pass_data () {
   itemtime="$(jq -r '.updated_at' < "${tfile}")"
   printf '%s\n' "${itemtime}" > "${datafile}.time"
   rm "${tfile}"
+}
+
+create_op_data () {
+  local inputdata="${1}"
+  local output="${2}"
 }
 
 # okay, actually handle doing things
