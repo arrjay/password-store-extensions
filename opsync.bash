@@ -285,12 +285,16 @@ op signin || exit 1
 
 # wrap getting op data so we can potentially sort and filter fields not considered for sync.
 retrieve_op_data () {
-  [[ "${1}" ]] || { echo "failed to supply vault" 1>&2 ; return 3 ; }
-  [[ "${2}" ]] || { echo "failed to supply item"  1>&2 ; return 3 ; }
+  [[ "${1}" ]] || { echo "failed to supply vault"       1>&2 ; return 3 ; }
+  [[ "${2}" ]] || { echo "failed to supply item"        1>&2 ; return 3 ; }
+  [[ "${3}" ]] || { echo "failed to supply output file" 1>&3 ; return 3 ; }
   local vault="${1}"
   local item="${2}"
+  local output="${3}"
   # the jq call here should help canonicalize the 1password data with a reliable sort.
-  op item get "${item}" --vault "${vault}" --format json | jq -S 'del(.fields[].reference)|del(.version)|del(.updated_at)|del(.last_edited_by)|del(.vault)|del(.additional_information)|del(.created_at)|del(.fields[]|select(.id == ""))|.fields|=sort_by(.id)'
+  op item get "${item}" --vault "${vault}" --format json | jq -S 'del(.fields[].reference)|del(.version)|del(.updated_at)|del(.last_edited_by)|del(.vault)|del(.additional_information)|del(.created_at)|del(.fields[]|select(.id == ""))|.fields|=sort_by(.id)' > "${output}"
+  # we also want the time data, but not...IN THE FILE
+  op item get "${item}" --vault "${vault}" --format json | jq -r '.updated_at' > "${output}.updated_at"
 }
 
 # function to create a password from 1password by the template
@@ -305,8 +309,8 @@ create_pass_data () {
   tfile="$(mktemp /dev/shm/op-data.XXXXXXXX)"
   : > "${datafile}"
   {
-    retrieve_op_data "${vault}" "${item}"
-  } > "${tfile}"
+    retrieve_op_data "${vault}" "${item}" "${tfile}"
+  }
   # password
   jq -r '.fields[]|select(.id=="password").value' < "${tfile}" >> "${datafile}"
   local username=""
@@ -331,12 +335,38 @@ create_pass_data () {
   # modification date
   itemtime="$(jq -r '.updated_at' < "${tfile}")"
   printf '%s\n' "${itemtime}" > "${datafile}.time"
-  rm "${tfile}"
+  rm "${tfile}" "${tfile}.updated_at"
 }
 
 create_op_data () {
   local inputdata="${1}"
   local output="${2}"
+  # the '1password-category should override any detection
+  local op_category=""
+  op_category="$(awk -F': ' '$1=="1password-category"{print $2}' < "${inputdata}")"
+  # figure out an op category to use if we didn't have anything explicit
+  [[ "${op_category}" ]] || {
+    local op_category="PASSWORD" # default
+    grep -q '^Username: ' "${inputdata}" && op_category="LOGIN"
+  }
+  # look for a matching template in 1password-templates
+  # NOTE: bash 4
+  local tpl_file="${PASSWORD_STORE_DIR}/.extensions/1password-templates/${op_category,,}.json"
+  [[ -e "${tpl_file}" ]] || { printf '%s\n' "failed to determine 1password template file for ${op_category}" ; exit 1 ; }
+  # NOTE: there is no good way with vanilla jq to not put the password on the command line. trust where you run this.
+  cp "${tpl_file}" "${output}"
+  local pass_pass="$(head -n1 "${inputdata}")"
+  [[ "${pass_pass}" ]] && {
+    cp "${output}" "${output}.jqt"
+    jq --arg pass "${pass_pass}" 'del(.fields[].password_details)|(.fields[] | select(.id == "password")).value |= $pass' < "${output}.jqt" > "${output}"
+    rm "${output}.jqt"
+  }
+  local pass_user="$(awk -F': ' '$1=="Username" { print $2 }' < "${inputdata}")"
+  [[ "${pass_user}" ]] && {
+    cp "${output}" "${output}.jqt"
+    jq --arg user "${pass_user}" '(.fields[] | select(.id == "username")).value |= $user' < "${output}.jqt" > "${output}"
+    rm "${output}.jqt"
+  }
 }
 
 # okay, actually handle doing things
@@ -383,6 +413,16 @@ case "${_arg_direction}" in
         [[ "${pass_matches[0]}" ]] && store_item="${_arg_store_directory}/$(op item get "${id}" --vault "${_arg_op_vault}" --format json | jq -r .title)"
         pass opsync --store-item "${store_item}" --direction download --op-vault "${_arg_op_vault}" --op-user "${_arg_op_user}" --op-item "${id}"
       done
+    }
+  ;;
+  upload)
+    [[ "${_arg_store_item}" ]] && {
+      passtemp="$(mktemp /dev/shm/pass-data.XXXXXXXX)"
+      optemp="$(mktemp /dev/shm/op-data.XXXXXXXX)"
+      pass ls "${_arg_store_item}" > "${passtemp}"
+      create_op_data "${passtemp}" "${optemp}"
+      cat "${passtemp}" "${optemp}"
+      rm "${passtemp}" "${optemp}"
     }
   ;;
 esac
