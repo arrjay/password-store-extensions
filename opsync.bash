@@ -283,6 +283,16 @@ esac
 # check signin to 1password
 op signin || exit 1
 
+# wrap getting op data so we can potentially sort and filter fields not considered for sync.
+retrieve_op_data () {
+  [[ "${1}" ]] || { echo "failed to supply vault" 1>&2 ; return 3 ; }
+  [[ "${2}" ]] || { echo "failed to supply item"  1>&2 ; return 3 ; }
+  local vault="${1}"
+  local item="${2}"
+  # the jq call here should help canonicalize the 1password data with a reliable sort.
+  op item get "${item}" --vault "${vault}" --format json | jq -S 'del(.fields[].reference)|del(.version)|del(.updated_at)|del(.last_edited_by)|del(.vault)|del(.additional_information)|del(.created_at)|del(.fields[]|select(.id == ""))|.fields|=sort_by(.id)'
+}
+
 # function to create a password from 1password by the template
 create_pass_data () {
   [[ "${1}" ]] || { echo "failed to supply datafile" 1>&2 ; return 3 ; }
@@ -295,7 +305,7 @@ create_pass_data () {
   tfile="$(mktemp /dev/shm/op-data.XXXXXXXX)"
   : > "${datafile}"
   {
-    op item get "${item}" --vault "${vault}" --format json
+    retrieve_op_data "${vault}" "${item}"
   } > "${tfile}"
   # password
   jq -r '.fields[]|select(.id=="password").value' < "${tfile}" >> "${datafile}"
