@@ -1,4 +1,5 @@
 #!/bin/bash
+#set -x
 
 # Created by argbash-init v2.10.0
 # Rearrange the order of options below according to what you would like to see in the help message.
@@ -315,7 +316,7 @@ case "${0}" in
           break
         ;;
         --verify)
-          passargs=("${passargs[@]}" -Q)
+          passargs=("${passargs[@]}")
           shift
           break
         ;;
@@ -329,7 +330,7 @@ case "${0}" in
         ;;
       esac
     done
-    exec pass gpg passthrough "${passargs[@]}" "${gpgargs[@]}"
+    pass gpg passthrough "${passargs[@]}" "${gpgargs[@]}"
   ;;
 esac
 
@@ -572,6 +573,7 @@ case "${_arg_verb[0]}" in
       gpg_import_keyset "${_arg_id}" > /dev/null 2>&1 || exit 1
       pt_args=("${pt_args[@]}" --pinentry-mode loopback --passphrase-file "${pass_data}/string")
     }
+
     [[ "${_arg_quiet}" == "on" ]] && exec 2>/dev/null # the script I have to validate signatures whines about gpg doing trustdb updates...
     # have I mentioned I hate gpg? the first argument is an operation and the rest are _options_. the *last* argument could be a file.
     # mix in the password store options too.
