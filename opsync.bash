@@ -314,18 +314,29 @@ create_pass_data () {
   # password
   jq -r '.fields[]|select(.id=="password").value' < "${tfile}" >> "${datafile}"
   local username=""
-  local url=""
+  local pri_url=""
+  local urls=()
+  local otpcode=""
+  local secphrase=""
   local op_id=""
   local op_category=""
   local itemtime=""
+  local ent=""
   # username
   username="$(jq -r '.fields[]|select(.id=="username").value' < "${tfile}")"
   [[ "${username}" ]] && printf 'Username: %s\n' "${username}" >> "${datafile}"
   # OTP
-  jq -r '.fields[]|select(.type=="OTP").value' < "${tfile}" >> "${datafile}"
-  # URL
-  url="$(jq -r '.urls[]|select(.primary==true).href' < "${tfile}")"
-  [[ "${url}" ]] && printf 'URL: %s\n' "${url}" >> "${datafile}"
+  otpcode="$(jq -r '.fields[]|select(.type=="OTP").value' < "${tfile}" >> "${datafile}")"
+  [[ "${otpcode}" ]] && printf '%s\n' "${otp}" >> "${datafile}"
+  # URL(s)
+  pri_url="$(jq -r '.urls[]|select(.primary==true).href' < "${tfile}")"
+  mapfile -t urls < <(jq -r 'del(.urls[]|select(.primary==true))|.urls[].href' < "${tfile}"|sort)
+  for ent in "${pri_url}" "${urls[@]}" ; do
+    printf 'URL: %s\n' "${ent}" >> "${datafile}"
+  done
+  # security phrase
+  secphrase="$(jq -r '.fields[]|select(.label=="Security Phrase").value' < "${tfile}")"
+  [[ "${secphrase}" ]] && printf 'Security Phrase: %s\n' "${secphrase}" >> "${datafile}"
   # 1password category
   op_category="$(jq -r '.category' < "${tfile}")"
   printf '1password-category: %s\n' "${op_category}" >> "${datafile}"
@@ -333,9 +344,8 @@ create_pass_data () {
   op_id="$(jq -r '.id' < "${tfile}")"
   printf '1password-id: %s\n' "${op_id}" >> "${datafile}"
   # modification date
-  itemtime="$(jq -r '.updated_at' < "${tfile}")"
+  read -r itemtime < "${tfile}.updated_at"
   printf '%s\n' "${itemtime}" > "${datafile}.time"
-  rm "${tfile}" "${tfile}.updated_at"
 }
 
 create_op_data () {
