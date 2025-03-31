@@ -424,13 +424,18 @@ err_req_email () {
 # want to commit the item until we have all the pieces together...
 # CHARACTER_SET and CHARACTER_SET_NO_SYMBOLS are from pass (we're in a subshell...)
 gpg_genkey_data () {
+  local using_pw=true
   local ctype="${1}"
-  local pass
+  local gpg_email="${2:-}"    ; [[ -n "${_arg_email}" ]] && gpg_email="${_arg_email}"
+  local gpg_realname="${3:-}" ; [[ -n "${_arg_name}"  ]] && gpg_realname="${_arg_name}"
+  local pass="${4:-}"         ; [[ "${#@}" -lt 4 ]] && { unset pass ; using_pw=false ; }
   local characters="${CHARACTER_SET}"
   [[ "${_arg_nosym}" == "on" ]] && characters="${CHARACTER_SET_NO_SYMBOLS}"
-  read -r -n "${_arg_passlength}" pass < <(LC_ALL=C tr -dc "${characters}" < /dev/urandom)
-  [[ "${#pass}" -eq "${_arg_passlength}" ]] || { printf '%s\n' 'could not generate password from /dev/urandom.' 1>&2 ; exit 1 ; }
-  echo "${pass}" > "${pass_data}/string"
+  [[ "${using_pw}" == "true" ]] && {
+    read -r -n "${_arg_passlength:-32}" pass < <(LC_ALL=C tr -dc "${characters}" < /dev/urandom)
+    [[ "${#pass}" -eq "${_arg_passlength}" ]] || { printf '%s\n' 'could not generate password from /dev/urandom.' 1>&2 ; exit 1 ; }
+    echo "${pass}" > "${pass_data}/string"
+  }
   case "${ctype}" in
     ecc)
       printf '%s: %s\n' \
@@ -453,11 +458,18 @@ gpg_genkey_data () {
     ;;
   esac
   printf '%s: %s\n' \
-   Name-Real "${_arg_name}" \
-   Name-Email "${_arg_email}" \
+   Name-Real "${gpg_realname}" \
+   Name-Email "${gpg_email}" \
    Expire-Date 0 \
-   Preferences "SHA512 SHA384 SHA256 SHA224 AES256 AES192 AES CAST5 ZLIB BZIP2 ZIP Uncompressed" \
-   Passphrase "${pass}"
+   Preferences "SHA512 SHA384 SHA256 SHA224 AES256 AES192 AES CAST5 ZLIB BZIP2 ZIP Uncompressed"
+  case "${using_pw}" in
+    false)
+      printf '%s\n' '%no-ask-passphrase' '%no-protection'
+    ;;
+    *)
+      printf '%s: %s\n' Passphrase "${pass}"
+    ;;
+  esac
   printf '%s\n' '%commit'
 }
 
