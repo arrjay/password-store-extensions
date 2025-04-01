@@ -1,13 +1,13 @@
 #!/bin/bash
 
 # Created by argbash-init v2.10.0
-# ARG_OPTIONAL_SINGLE([subject])
+# ARG_OPTIONAL_SINGLE([subject],[S],[openssl certificate subject {form: /C=XX/ST=aaaa/L=bbbb/O=cccc/OU=dddd/CN=eeee}])
 # ARG_OPTIONAL_SINGLE([castart])
 # ARG_OPTIONAL_SINGLE([caend])
 # ARG_OPTIONAL_SINGLE([cadays])
 # ARG_OPTIONAL_SINGLE([capolicy])
 # ARG_OPTIONAL_SINGLE([pathlen],[L],[length of 'paths' possible under a CA and sub-CAs],[0])
-# ARG_OPTIONAL_SINGLE([cakeytype])
+# ARG_OPTIONAL_SINGLE([cakeytype],[e],[CA encryption type {rsa/ecc}],[ecc])
 # ARG_OPTIONAL_SINGLE([hostname])
 # ARG_POSITIONAL_SINGLE([password-item])
 # ARG_POSITIONAL_SINGLE([action])
@@ -31,7 +31,7 @@ die()
 
 begins_with_short_option()
 {
-	local first_option all_short_options='Lh'
+	local first_option all_short_options='SLeh'
 	first_option="${1:0:1}"
 	test "$all_short_options" = "${all_short_options/$first_option/}" && return 1 || return 0
 }
@@ -47,15 +47,17 @@ _arg_caend=
 _arg_cadays=
 _arg_capolicy=
 _arg_pathlen="0"
-_arg_cakeytype=
+_arg_cakeytype="ecc"
 _arg_hostname=
 
 
 print_help()
 {
 	printf '%s\n' "drive a SSL CA wrapped as a set of password store items"
-	printf 'Usage: %s [--subject <arg>] [--castart <arg>] [--caend <arg>] [--cadays <arg>] [--capolicy <arg>] [-L|--pathlen <arg>] [--cakeytype <arg>] [--hostname <arg>] [-h|--help] <password-item> <action>\n' "$0"
+	printf 'Usage: %s [-S|--subject <arg>] [--castart <arg>] [--caend <arg>] [--cadays <arg>] [--capolicy <arg>] [-L|--pathlen <arg>] [-e|--cakeytype <arg>] [--hostname <arg>] [-h|--help] <password-item> <action>\n' "$0"
+	printf '\t%s\n' "-S, --subject: openssl certificate subject {form: /C=XX/ST=aaaa/L=bbbb/O=cccc/OU=dddd/CN=eeee} (no default)"
 	printf '\t%s\n' "-L, --pathlen: length of 'paths' possible under a CA and sub-CAs (default: '0')"
+	printf '\t%s\n' "-e, --cakeytype: CA encryption type {rsa/ecc} (default: 'ecc')"
 	printf '\t%s\n' "-h, --help: Prints help"
 }
 
@@ -67,13 +69,16 @@ parse_commandline()
 	do
 		_key="$1"
 		case "$_key" in
-			--subject)
+			-S|--subject)
 				test $# -lt 2 && die "Missing value for the optional argument '$_key'." 1
 				_arg_subject="$2"
 				shift
 				;;
 			--subject=*)
 				_arg_subject="${_key##--subject=}"
+				;;
+			-S*)
+				_arg_subject="${_key##-S}"
 				;;
 			--castart)
 				test $# -lt 2 && die "Missing value for the optional argument '$_key'." 1
@@ -118,13 +123,16 @@ parse_commandline()
 			-L*)
 				_arg_pathlen="${_key##-L}"
 				;;
-			--cakeytype)
+			-e|--cakeytype)
 				test $# -lt 2 && die "Missing value for the optional argument '$_key'." 1
 				_arg_cakeytype="$2"
 				shift
 				;;
 			--cakeytype=*)
 				_arg_cakeytype="${_key##--cakeytype=}"
+				;;
+			-e*)
+				_arg_cakeytype="${_key##-e}"
 				;;
 			--hostname)
 				test $# -lt 2 && die "Missing value for the optional argument '$_key'." 1
