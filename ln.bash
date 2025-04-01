@@ -21,7 +21,7 @@ cmd_version() {
         printf -- 'pass-ln %s\n' "${VERSION}"
         exit
     fi
-    local ver="$(git -C "$(dirname "$0")" describe --tags --dirty 2>/dev/null ||:)"
+    local ver="$(git -C "$(dirname "${BASH_SOURCE[0]}")" show-ref --abbrev 2>/dev/null | cut -d' ' -f1 ||:)"
     if [[ -n "${ver}" ]]; then
         printf -- 'pass-ln %s (from git)\n' "${ver}"
         exit
