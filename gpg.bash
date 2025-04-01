@@ -351,7 +351,12 @@ D='-----'
 # prepare to start a scratch GPG agent
 old_gpg_home="${GNUPGHOME:-}"
 unset GNUPGHOME
-gpg_home="$(mktemp -d /dev/shm/scratch-gpg.XXXXXXXX)"
+if [[ -d /dev/shm && -w /dev/shm && -x /dev/shm ]]; then
+  gpg_home="$(mktemp -d /dev/shm/scratch-gpg.XXXXXXXX)"
+else
+  gpg_home="$(mktemp -d)"
+fi
+
 cleanup_gpg_home () {
   [ "${gpg_home}" ] && rm -rf "${gpg_home}"
 }
@@ -388,7 +393,11 @@ cleanup_pass_data () {
   [ "${pass_data}" ] && rm -rf "${pass_data}"
 }
 exit_commands=("${exit_commands[@]}" "cleanup_pass_data")
-pass_data="$(mktemp -d /dev/shm/pdata.XXXXXXXX)"
+if [[ -d /dev/shm && -w /dev/shm && -x /dev/shm ]]; then
+  pass_data="$(mktemp -d /dev/shm/pdata.XXXXXXXX)"
+else
+  pass_data="$(mktemp -d)"
+fi
 
 # try finding the key in SEARCHDIRS first, then try as a complete pass path.
 pull_pass_item () {
