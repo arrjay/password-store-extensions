@@ -285,7 +285,7 @@ EOF
   echo '00' > "${ca_workdir}/serial"
 
   # allow the CA to sign itself, using our extensions
-  openssl ca -config "${ca_workdir}/openssl.conf" -selfsign -keyfile "${pkpath}" -extfile "${work}/rootca-ext.txt" -md "${digest}" -quiet -notext -batch -infiles "${work}/ca-request" 2>/dev/null > "${ca_workdir}/certificate"
+  openssl ca -config "${ca_workdir}/openssl.conf" -selfsign -keyfile "${pkpath}" -extfile "${work}/rootca-ext.txt" -md "${digest}" -notext -batch -infiles "${work}/ca-request" 2>/dev/null > "${ca_workdir}/certificate"
 
   {
     printf '%s\n' ''
@@ -298,13 +298,13 @@ EOF
     printf -- '-----%s-----\n' 'BEGIN INDEX ATTRIBUTES'
     cat "${ca_workdir}/index.txt.attr"
     printf -- '-----%s-----\n' 'END INDEX ATTRIBUTES'
-  } | pass insert -m "${_arg_password_item}/ca"
+  } | pass insert -m "${_arg_password_item}/ca" >/dev/null
   # pack all the other important bits into password store
   {
     printf '%s\n' ''
     cat "${ca_workdir}/serial"
     cat "${ca_workdir}/index.txt"
-  } | pass insert -m "${_arg_password_item}/db"
+  } | pass insert -m "${_arg_password_item}/db" >/dev/null
 }
 
 
