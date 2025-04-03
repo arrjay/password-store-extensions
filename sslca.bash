@@ -2,13 +2,19 @@
 
 # Created by argbash-init v2.10.0
 # ARG_OPTIONAL_SINGLE([subject],[S],[openssl certificate subject {form: /C=XX/ST=aaaa/L=bbbb/O=cccc/OU=dddd/CN=eeee}])
+# ARG_OPTIONAL_SINGLE([country],[C],[openssl country name])
+# ARG_OPTIONAL_SINGLE([state],[P],[openssl state/province name])
+# ARG_OPTIONAL_SINGLE([locality],[L],[openssl locality (city) name])
+# ARG_OPTIONAL_SINGLE([organization],[O],[openssl organization name])
+# ARG_OPTIONAL_SINGLE([organizationalUnit],[U],[openssl organizational unit name])
+# ARG_OPTIONAL_SINGLE([email],[E],[openssl email address])
+# ARG_OPTIONAL_SINGLE([hostname],[N],[hostname (common name) for certificate])
 # ARG_OPTIONAL_SINGLE([castart])
 # ARG_OPTIONAL_SINGLE([caend])
 # ARG_OPTIONAL_SINGLE([cadays])
 # ARG_OPTIONAL_SINGLE([capolicy])
-# ARG_OPTIONAL_SINGLE([pathlen],[L],[length of 'paths' possible under a CA and sub-CAs],[0])
-# ARG_OPTIONAL_SINGLE([cakeytype],[e],[CA encryption type {rsa/ecc}],[ecc])
-# ARG_OPTIONAL_SINGLE([hostname])
+# ARG_OPTIONAL_SINGLE([pathlen],[p],[length of 'paths' possible under a CA and sub-CAs],[0])
+# ARG_OPTIONAL_SINGLE([keytype],[e],[key encryption type {rsa/ecc}],[ecc])
 # ARG_POSITIONAL_SINGLE([action],[action to perform {create,sign,show,makecert}])
 # ARG_POSITIONAL_SINGLE([password-item],[password store item holding certificate authority])
 # ARG_DEFAULTS_POS([])
@@ -31,7 +37,7 @@ die()
 
 begins_with_short_option()
 {
-	local first_option all_short_options='SLeh'
+	local first_option all_short_options='SCPLOUENpeh'
 	first_option="${1:0:1}"
 	test "$all_short_options" = "${all_short_options/$first_option/}" && return 1 || return 0
 }
@@ -42,24 +48,37 @@ _arg_action=
 _arg_password_item=
 # THE DEFAULTS INITIALIZATION - OPTIONALS
 _arg_subject=
+_arg_country=
+_arg_state=
+_arg_locality=
+_arg_organization=
+_arg_organizationalunit=
+_arg_email=
+_arg_hostname=
 _arg_castart=
 _arg_caend=
 _arg_cadays=
 _arg_capolicy=
 _arg_pathlen="0"
-_arg_cakeytype="ecc"
-_arg_hostname=
+_arg_keytype="ecc"
 
 
 print_help()
 {
 	printf '%s\n' "drive a SSL CA wrapped as a set of password store items"
-	printf 'Usage: %s [-S|--subject <arg>] [--castart <arg>] [--caend <arg>] [--cadays <arg>] [--capolicy <arg>] [-L|--pathlen <arg>] [-e|--cakeytype <arg>] [--hostname <arg>] [-h|--help] <action> <password-item>\n' "$0"
+	printf 'Usage: %s [-S|--subject <arg>] [-C|--country <arg>] [-P|--state <arg>] [-L|--locality <arg>] [-O|--organization <arg>] [-U|--organizationalUnit <arg>] [-E|--email <arg>] [-N|--hostname <arg>] [--castart <arg>] [--caend <arg>] [--cadays <arg>] [--capolicy <arg>] [-p|--pathlen <arg>] [-e|--keytype <arg>] [-h|--help] <action> <password-item>\n' "$0"
 	printf '\t%s\n' "<action>: action to perform {create,sign,show,makecert}"
 	printf '\t%s\n' "<password-item>: password store item holding certificate authority"
 	printf '\t%s\n' "-S, --subject: openssl certificate subject {form: /C=XX/ST=aaaa/L=bbbb/O=cccc/OU=dddd/CN=eeee} (no default)"
-	printf '\t%s\n' "-L, --pathlen: length of 'paths' possible under a CA and sub-CAs (default: '0')"
-	printf '\t%s\n' "-e, --cakeytype: CA encryption type {rsa/ecc} (default: 'ecc')"
+	printf '\t%s\n' "-C, --country: openssl country name (no default)"
+	printf '\t%s\n' "-P, --state: openssl state/province name (no default)"
+	printf '\t%s\n' "-L, --locality: openssl locality (city) name (no default)"
+	printf '\t%s\n' "-O, --organization: openssl organization name (no default)"
+	printf '\t%s\n' "-U, --organizationalUnit: openssl organizational unit name (no default)"
+	printf '\t%s\n' "-E, --email: openssl email address (no default)"
+	printf '\t%s\n' "-N, --hostname: hostname (common name) for certificate (no default)"
+	printf '\t%s\n' "-p, --pathlen: length of 'paths' possible under a CA and sub-CAs (default: '0')"
+	printf '\t%s\n' "-e, --keytype: key encryption type {rsa/ecc} (default: 'ecc')"
 	printf '\t%s\n' "-h, --help: Prints help"
 }
 
@@ -81,6 +100,83 @@ parse_commandline()
 				;;
 			-S*)
 				_arg_subject="${_key##-S}"
+				;;
+			-C|--country)
+				test $# -lt 2 && die "Missing value for the optional argument '$_key'." 1
+				_arg_country="$2"
+				shift
+				;;
+			--country=*)
+				_arg_country="${_key##--country=}"
+				;;
+			-C*)
+				_arg_country="${_key##-C}"
+				;;
+			-P|--state)
+				test $# -lt 2 && die "Missing value for the optional argument '$_key'." 1
+				_arg_state="$2"
+				shift
+				;;
+			--state=*)
+				_arg_state="${_key##--state=}"
+				;;
+			-P*)
+				_arg_state="${_key##-P}"
+				;;
+			-L|--locality)
+				test $# -lt 2 && die "Missing value for the optional argument '$_key'." 1
+				_arg_locality="$2"
+				shift
+				;;
+			--locality=*)
+				_arg_locality="${_key##--locality=}"
+				;;
+			-L*)
+				_arg_locality="${_key##-L}"
+				;;
+			-O|--organization)
+				test $# -lt 2 && die "Missing value for the optional argument '$_key'." 1
+				_arg_organization="$2"
+				shift
+				;;
+			--organization=*)
+				_arg_organization="${_key##--organization=}"
+				;;
+			-O*)
+				_arg_organization="${_key##-O}"
+				;;
+			-U|--organizationalUnit)
+				test $# -lt 2 && die "Missing value for the optional argument '$_key'." 1
+				_arg_organizationalunit="$2"
+				shift
+				;;
+			--organizationalUnit=*)
+				_arg_organizationalunit="${_key##--organizationalUnit=}"
+				;;
+			-U*)
+				_arg_organizationalunit="${_key##-U}"
+				;;
+			-E|--email)
+				test $# -lt 2 && die "Missing value for the optional argument '$_key'." 1
+				_arg_email="$2"
+				shift
+				;;
+			--email=*)
+				_arg_email="${_key##--email=}"
+				;;
+			-E*)
+				_arg_email="${_key##-E}"
+				;;
+			-N|--hostname)
+				test $# -lt 2 && die "Missing value for the optional argument '$_key'." 1
+				_arg_hostname="$2"
+				shift
+				;;
+			--hostname=*)
+				_arg_hostname="${_key##--hostname=}"
+				;;
+			-N*)
+				_arg_hostname="${_key##-N}"
 				;;
 			--castart)
 				test $# -lt 2 && die "Missing value for the optional argument '$_key'." 1
@@ -114,7 +210,7 @@ parse_commandline()
 			--capolicy=*)
 				_arg_capolicy="${_key##--capolicy=}"
 				;;
-			-L|--pathlen)
+			-p|--pathlen)
 				test $# -lt 2 && die "Missing value for the optional argument '$_key'." 1
 				_arg_pathlen="$2"
 				shift
@@ -122,27 +218,19 @@ parse_commandline()
 			--pathlen=*)
 				_arg_pathlen="${_key##--pathlen=}"
 				;;
-			-L*)
-				_arg_pathlen="${_key##-L}"
+			-p*)
+				_arg_pathlen="${_key##-p}"
 				;;
-			-e|--cakeytype)
+			-e|--keytype)
 				test $# -lt 2 && die "Missing value for the optional argument '$_key'." 1
-				_arg_cakeytype="$2"
+				_arg_keytype="$2"
 				shift
 				;;
-			--cakeytype=*)
-				_arg_cakeytype="${_key##--cakeytype=}"
+			--keytype=*)
+				_arg_keytype="${_key##--keytype=}"
 				;;
 			-e*)
-				_arg_cakeytype="${_key##-e}"
-				;;
-			--hostname)
-				test $# -lt 2 && die "Missing value for the optional argument '$_key'." 1
-				_arg_hostname="$2"
-				shift
-				;;
-			--hostname=*)
-				_arg_hostname="${_key##--hostname=}"
+				_arg_keytype="${_key##-e}"
 				;;
 			-h|--help)
 				print_help
@@ -213,8 +301,30 @@ cleanup_ca_work () {
 }
 exit_commands+=(cleanup_ca_work)
 
+# ditto for any certificate we do think about
+cert_workdir="$(mktemp -d)"
+cleanup_cert_work () {
+  [ "${cert_workdir}" ] && rm -rf "${cert_workdir}"
+}
+exit_commands+=(cleanup_cert_work)
+
+generate_pk () {
+  local output="${1}"
+  case "${_arg_keytype}" in
+    ecc)
+      openssl ecparam -name secp384r1 -genkey -noout > "${output}"
+    ;;
+    rsa)
+      openssl genrsa 4096 > "${output}"
+    ;;
+    *)
+      printf '%s\n' '--keytype must be either ecc or rsa' 1>&2
+      exit 1
+    ;;
+  esac
+}
+
 generate_ca () {
-  set -x
   # check if pass item already exists
   local pipath="${PASSWORD_STORE_DIR:-${HOME}/.password-store}/${_arg_password_item}"
   local pkpath="${ca_workdir}/private-key"
@@ -226,18 +336,7 @@ generate_ca () {
   [[ "${_arg_subject}" ]] || { printf '%s\n' "SSL CA needs a subject provided (typical form: /C=XX/ST=aaaaa/L=bbbbb/O=cccc/OU=dddd/CN=eeee)" 1>&2 ; exit 1 ; }
 
   # create CA private key
-  case "${_arg_cakeytype}" in
-    ecc)
-      openssl ecparam -name secp384r1 -genkey -noout > "${pkpath}"
-    ;;
-    rsa)
-      openssl genrsa 4096 > "${pkpath}"
-    ;;
-    *)
-      printf '%s\n' '--cakeytype must be specified, and either ecc or rsa' 1>&2
-      exit 1
-    ;;
-  esac
+  generate_pk "${pkpath}"
 
   # generate a CSR for the CA to selfsign
   openssl req -new -key "${pkpath}" -out "${work}/ca-request" -subj "${_arg_subject}"
@@ -264,6 +363,7 @@ generate_ca () {
 	countryName = optional
 	stateOrProvinceName = optional
 	organizationName = match
+	organizationalUnitName = match
 	commonName = supplied
 	emailAddress = optional
 	localityName = optional
@@ -307,6 +407,47 @@ EOF
   } | pass insert -m "${_arg_password_item}/db" >/dev/null
 }
 
+# expand the ca pieces from the existing password store item
+unpack_ca () {
+  local pass_data="${work}/ca-password-item"
+  pass ls "${_arg_password_item}/ca" > "${work}/ca-password-item"
+  awk '/-----BEGIN [A-Z]+ PRIVATE KEY-----/{f=1}/-----END [A-Z]+ PRIVATE KEY-----/{print;f=0}f' "${pass_data}" > "${ca_workdir}/private-key"
+  awk '/-----BEGIN CERTIFICATE-----/{f=1}/-----END CERTIFICATE-----/{print;f=0}f' "${pass_data}" > "${ca_workdir}/certificate"
+  awk '/-----BEGIN OPENSSL CONFIG-----/{f=1}/-----END OPENSSL CONFIG-----/{print;f=0}f' "${pass_data}" | sed -e "s@WORK@${ca_workdir}@g" > "${ca_workdir}/openssl.conf"
+  awk '/-----BEGIN INDEX ATTRIBUTES-----/{f=1}/-----END INDEX ATTRIBUTES-----/{print;f=0}f' "${pass_data}" > "${ca_workdir}/index.txt.attr"
+  # overwrite the password item with the db now
+  pass ls "${_arg_password_item}/db" > "${work}/ca-password-item"
+  # the serial number in use is line 2
+  awk 'NR == 2 { print }' "${pass_data}" > "${ca_workdir}/serial"
+  # and the database is everything after
+  awk 'NR > 2 { print }' "${pass_data}" > "${ca_workdir}/index.txt"
+  rm "${work}/ca-password-item"
+}
+
+# read the ca policy and configure global subject arguments to match policy
+copy_cattrs () {
+  :
+}
+
+# build a certificate request for a ca.
+# not just any ca, mind, the one we targeted...
+build_certreq () {
+  local pkpath="${cert_workdir}/private-key"
+  local work="${cert_workdir}/ephemeral"
+  mkdir "${work}"
+
+  # create cert private key
+  generate_pk "${pkpath}"
+
+  # read the CA data for policy
+  unpack_ca
+
+  # read the CA certificate for subject data
+
+  # generate a CSR for the CA to sign
+  openssl req -new -key "${pkpath}" -out "${work}/ca-request" -subj "${_arg_subject}"
+}
+
 
 case "${_arg_action}" in
   # generate the CA
@@ -318,7 +459,9 @@ case "${_arg_action}" in
   # show the CA public certificate
   show)     : ;;
   # create a CSR and sign it with this CA, getting the cert
-  makecert) : ;;
+  makecert)
+    build_certreq
+  ;;
   # halp
   *) print_help ; exit 1 ;;
 esac
