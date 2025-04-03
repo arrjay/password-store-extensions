@@ -9,8 +9,8 @@
 # ARG_OPTIONAL_SINGLE([pathlen],[L],[length of 'paths' possible under a CA and sub-CAs],[0])
 # ARG_OPTIONAL_SINGLE([cakeytype],[e],[CA encryption type {rsa/ecc}],[ecc])
 # ARG_OPTIONAL_SINGLE([hostname])
-# ARG_POSITIONAL_SINGLE([password-item])
-# ARG_POSITIONAL_SINGLE([action])
+# ARG_POSITIONAL_SINGLE([action],[action to perform {create,sign,show,makecert}])
+# ARG_POSITIONAL_SINGLE([password-item],[password store item holding certificate authority])
 # ARG_DEFAULTS_POS([])
 # ARG_HELP([drive a SSL CA wrapped as a set of password store items])
 # ARGBASH_GO()
@@ -38,8 +38,8 @@ begins_with_short_option()
 
 # THE DEFAULTS INITIALIZATION - POSITIONALS
 _positionals=()
-_arg_password_item=
 _arg_action=
+_arg_password_item=
 # THE DEFAULTS INITIALIZATION - OPTIONALS
 _arg_subject=
 _arg_castart=
@@ -54,7 +54,9 @@ _arg_hostname=
 print_help()
 {
 	printf '%s\n' "drive a SSL CA wrapped as a set of password store items"
-	printf 'Usage: %s [-S|--subject <arg>] [--castart <arg>] [--caend <arg>] [--cadays <arg>] [--capolicy <arg>] [-L|--pathlen <arg>] [-e|--cakeytype <arg>] [--hostname <arg>] [-h|--help] <password-item> <action>\n' "$0"
+	printf 'Usage: %s [-S|--subject <arg>] [--castart <arg>] [--caend <arg>] [--cadays <arg>] [--capolicy <arg>] [-L|--pathlen <arg>] [-e|--cakeytype <arg>] [--hostname <arg>] [-h|--help] <action> <password-item>\n' "$0"
+	printf '\t%s\n' "<action>: action to perform {create,sign,show,makecert}"
+	printf '\t%s\n' "<password-item>: password store item holding certificate authority"
 	printf '\t%s\n' "-S, --subject: openssl certificate subject {form: /C=XX/ST=aaaa/L=bbbb/O=cccc/OU=dddd/CN=eeee} (no default)"
 	printf '\t%s\n' "-L, --pathlen: length of 'paths' possible under a CA and sub-CAs (default: '0')"
 	printf '\t%s\n' "-e, --cakeytype: CA encryption type {rsa/ecc} (default: 'ecc')"
@@ -163,7 +165,7 @@ parse_commandline()
 
 handle_passed_args_count()
 {
-	local _required_args_string="'password-item' and 'action'"
+	local _required_args_string="'action' and 'password-item'"
 	test "${_positionals_count}" -ge 2 || _PRINT_HELP=yes die "FATAL ERROR: Not enough positional arguments - we require exactly 2 (namely: $_required_args_string), but got only ${_positionals_count}." 1
 	test "${_positionals_count}" -le 2 || _PRINT_HELP=yes die "FATAL ERROR: There were spurious positional arguments --- we expect exactly 2 (namely: $_required_args_string), but got ${_positionals_count} (the last one was: '${_last_positional}')." 1
 }
@@ -172,7 +174,7 @@ handle_passed_args_count()
 assign_positional_args()
 {
 	local _positional_name _shift_for=$1
-	_positional_names="_arg_password_item _arg_action "
+	_positional_names="_arg_action _arg_password_item "
 
 	shift "$_shift_for"
 	for _positional_name in ${_positional_names}
@@ -285,14 +287,24 @@ EOF
   # allow the CA to sign itself, using our extensions
   openssl ca -config "${ca_workdir}/openssl.conf" -selfsign -keyfile "${pkpath}" -extfile "${work}/rootca-ext.txt" -md "${digest}" -quiet -notext -batch -infiles "${work}/ca-request" 2>/dev/null > "${ca_workdir}/certificate"
 
-  # scrub the absolute path references out of openssl conf and save to password store.
-  sed -e "s@${ca_workdir}@WORK@g" < "${ca_workdir}/openssl.conf" | pass insert -m "${_arg_password_item}/openssl_conf"
+  {
+    printf '%s\n' ''
+    cat "${pkpath}"
+    cat "${ca_workdir}/certificate"
+    # scrub the absolute path references out of openssl conf and save to password store.
+    printf -- '-----%s-----\n' 'BEGIN OPENSSL CONFIG'
+    sed -e "s@${ca_workdir}@WORK@g" < "${ca_workdir}/openssl.conf"
+    printf -- '-----%s-----\n' 'END OPENSSL CONFIG'
+    printf -- '-----%s-----\n' 'BEGIN INDEX ATTRIBUTES'
+    cat "${ca_workdir}/index.txt.attr"
+    printf -- '-----%s-----\n' 'END INDEX ATTRIBUTES'
+  } | pass insert -m "${_arg_password_item}/ca"
   # pack all the other important bits into password store
-  pass insert -m "${_arg_password_item}/private-key" < "${pkpath}"
-  pass insert -m "${_arg_password_item}/certificate" < "${ca_workdir}/certificate"
-  pass insert -m "${_arg_password_item}/serial"      < "${ca_workdir}/serial"
-  pass insert -m "${_arg_password_item}/index"       < "${ca_workdir}/index.txt"
-  pass insert -m "${_arg_password_item}/index_attr"  < "${ca_workdir}/index.txt.attr"
+  {
+    printf '%s\n' ''
+    cat "${ca_workdir}/serial"
+    cat "${ca_workdir}/index.txt"
+  } | pass insert -m "${_arg_password_item}/db"
 }
 
 
