@@ -654,7 +654,12 @@ build_certreq () {
 sign_certreq () {
   [[ -e "${ca_workdir}/ca-request" ]] || die "requires certificate request in ca-request" 1
   [[ -e "${ca_workdir}/private-key" ]] || die "CA failed to unpack" 1
-  openssl ca -config "${ca_workdir}/openssl.conf" -keyfile "${ca_workdir}/private-key" -md "${digest}" -notext -batch -infiles "${ca_workdir}/ca-request" > "${ca_workdir}/new-certificate"
+
+  # handle days vs explicit start/end days
+  local dateopts=("-days" "${_arg_days}")
+  [[ "${_arg_starttime}" ]] && [[ "${_arg_endtime}" ]] && dateopts=("-startdate" "${_arg_starttime}" "-enddate" "${_arg_endtime}")
+
+  openssl ca -config "${ca_workdir}/openssl.conf" -keyfile "${ca_workdir}/private-key" "${dateopts[@]}" -notext -batch -infiles "${ca_workdir}/ca-request" > "${ca_workdir}/new-certificate"
   save_cadb
 }
 
