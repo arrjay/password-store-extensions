@@ -10,9 +10,9 @@
 # ARG_OPTIONAL_SINGLE([email],[E],[openssl email address])
 # ARG_OPTIONAL_SINGLE([hostname],[N],[hostname (common name) for certificate])
 # ARG_OPTIONAL_SINGLE([certitem],[D],[password store item for destination key+certificate])
-# ARG_OPTIONAL_SINGLE([castart])
-# ARG_OPTIONAL_SINGLE([caend])
-# ARG_OPTIONAL_SINGLE([cadays])
+# ARG_OPTIONAL_SINGLE([starttime],[],[beginning of cert validity as ASN1 GeneralizedTime {YYYYMMDDHHMMSSZ} or 'epoch'])
+# ARG_OPTIONAL_SINGLE([endtime],[],[end of cert validity as ASN1 GeneralizedTime {YYYYMMDDHHMMSSZ} or 'epoch+YYY'])
+# ARG_OPTIONAL_SINGLE([days],[],[days certificate is valid],[366])
 # ARG_OPTIONAL_SINGLE([capolicy])
 # ARG_OPTIONAL_SINGLE([pathlen],[p],[length of 'paths' possible under a CA and sub-CAs],[0])
 # ARG_OPTIONAL_SINGLE([keytype],[e],[key encryption type {rsa/ecc}],[ecc])
@@ -57,9 +57,9 @@ _arg_organizationalunit=
 _arg_email=
 _arg_hostname=
 _arg_certitem=
-_arg_castart=
-_arg_caend=
-_arg_cadays=
+_arg_starttime=
+_arg_endtime=
+_arg_days="366"
 _arg_capolicy=
 _arg_pathlen="0"
 _arg_keytype="ecc"
@@ -68,7 +68,7 @@ _arg_keytype="ecc"
 print_help()
 {
 	printf '%s\n' "drive a SSL CA wrapped as a set of password store items"
-	printf 'Usage: %s [-S|--subject <arg>] [-C|--country <arg>] [-P|--state <arg>] [-L|--locality <arg>] [-O|--organization <arg>] [-U|--organizationalUnit <arg>] [-E|--email <arg>] [-N|--hostname <arg>] [-D|--certitem <arg>] [--castart <arg>] [--caend <arg>] [--cadays <arg>] [--capolicy <arg>] [-p|--pathlen <arg>] [-e|--keytype <arg>] [-h|--help] <action> <password-item>\n' "$0"
+	printf 'Usage: %s [-S|--subject <arg>] [-C|--country <arg>] [-P|--state <arg>] [-L|--locality <arg>] [-O|--organization <arg>] [-U|--organizationalUnit <arg>] [-E|--email <arg>] [-N|--hostname <arg>] [-D|--certitem <arg>] [--starttime <arg>] [--endtime <arg>] [--days <arg>] [--capolicy <arg>] [-p|--pathlen <arg>] [-e|--keytype <arg>] [-h|--help] <action> <password-item>\n' "$0"
 	printf '\t%s\n' "<action>: action to perform {create,sign,show,makecert}"
 	printf '\t%s\n' "<password-item>: password store item holding certificate authority"
 	printf '\t%s\n' "-S, --subject: openssl certificate subject {form: /C=XX/ST=aaaa/L=bbbb/O=cccc/OU=dddd/CN=eeee} (no default)"
@@ -80,6 +80,9 @@ print_help()
 	printf '\t%s\n' "-E, --email: openssl email address (no default)"
 	printf '\t%s\n' "-N, --hostname: hostname (common name) for certificate (no default)"
 	printf '\t%s\n' "-D, --certitem: password store item for destination key+certificate (no default)"
+	printf '\t%s\n' "--starttime: beginning of cert validity as ASN1 GeneralizedTime {YYYYMMDDHHMMSSZ} or 'epoch' (no default)"
+	printf '\t%s\n' "--endtime: end of cert validity as ASN1 GeneralizedTime {YYYYMMDDHHMMSSZ} or 'epoch+YYY' (no default)"
+	printf '\t%s\n' "--days: days certificate is valid (default: '366')"
 	printf '\t%s\n' "-p, --pathlen: length of 'paths' possible under a CA and sub-CAs (default: '0')"
 	printf '\t%s\n' "-e, --keytype: key encryption type {rsa/ecc} (default: 'ecc')"
 	printf '\t%s\n' "-h, --help: Prints help"
@@ -192,29 +195,29 @@ parse_commandline()
 			-D*)
 				_arg_certitem="${_key##-D}"
 				;;
-			--castart)
+			--starttime)
 				test $# -lt 2 && die "Missing value for the optional argument '$_key'." 1
-				_arg_castart="$2"
+				_arg_starttime="$2"
 				shift
 				;;
-			--castart=*)
-				_arg_castart="${_key##--castart=}"
+			--starttime=*)
+				_arg_starttime="${_key##--starttime=}"
 				;;
-			--caend)
+			--endtime)
 				test $# -lt 2 && die "Missing value for the optional argument '$_key'." 1
-				_arg_caend="$2"
+				_arg_endtime="$2"
 				shift
 				;;
-			--caend=*)
-				_arg_caend="${_key##--caend=}"
+			--endtime=*)
+				_arg_endtime="${_key##--endtime=}"
 				;;
-			--cadays)
+			--days)
 				test $# -lt 2 && die "Missing value for the optional argument '$_key'." 1
-				_arg_cadays="$2"
+				_arg_days="$2"
 				shift
 				;;
-			--cadays=*)
-				_arg_cadays="${_key##--cadays=}"
+			--days=*)
+				_arg_days="${_key##--days=}"
 				;;
 			--capolicy)
 				test $# -lt 2 && die "Missing value for the optional argument '$_key'." 1
@@ -341,6 +344,32 @@ proc_subjarg () {
 }
 
 proc_subjarg
+
+proc_times () {
+  local -a scratch res new plus epoch=1970 #0101000000
+  # deal with the start and end times not *being* times
+  for scratch in _arg_starttime _arg_endtime ; do
+    [[ "${!scratch}" ]] && {
+      # see if we fit a GeneralizedTime
+      res="${!scratch}"
+      [[ "${#res}" -eq 15 ]] && [[ "${res:14:1}" == "Z" ]] && [[ "${res:0:14}" =~ ^[0-9]+$ ]] && continue
+      [[ "${res:0:5}" == "epoch" ]] || die "invalid time argument in ${scratch}" 1
+      new="${epoch}"
+      [[ "${res:5}" ]] && {
+        [[ "${res:5:1}" == "+" ]] || die "invalid time argument in ${scratch}" 1
+        plus="${res:6}"
+        new=$((new + plus))
+      }
+      printf -v "${scratch}" '%s0101000000Z' "${new}"
+    }
+  done
+
+  # deal with one being set and not the other
+  [[ -z "${_arg_starttime}" ]] && [[ -z "${_arg_endtime}" ]] && return 0
+  { [[ "${_arg_starttime}" ]] && [[ "${_arg_endtime}" ]] ; } || die "if using certificate times, start and end are required" 1
+}
+
+proc_times
 
 # big ol' cleanup handler
 exit_commands=()
@@ -474,8 +503,12 @@ EOF
   # initial serial
   echo '00' > "${ca_workdir}/serial"
 
+  # handle days vs explicit start/end days
+  local dateopts=("-days" "${_arg_days}")
+  [[ "${_arg_starttime}" ]] && [[ "${_arg_endtime}" ]] && dateopts=("-startdate" "${_arg_starttime}" "-enddate" "${_arg_endtime}")
+
   # allow the CA to sign itself, using our extensions
-  openssl ca -config "${ca_workdir}/openssl.conf" -selfsign -keyfile "${pkpath}" -extfile "${work}/rootca-ext.txt" -md "${digest}" -notext -batch -infiles "${work}/ca-request" 2>/dev/null > "${ca_workdir}/certificate"
+  openssl ca -config "${ca_workdir}/openssl.conf" -selfsign -keyfile "${pkpath}" -extfile "${work}/rootca-ext.txt" -md "${digest}" "${dateopts[@]}" -notext -batch -infiles "${work}/ca-request" 2>/dev/null > "${ca_workdir}/certificate"
 
   {
     printf '%s\n' ''
@@ -494,19 +527,19 @@ EOF
 
 # expand the ca pieces from the existing password store item
 unpack_ca () {
-  local pass_data="${work}/ca-password-item"
-  pass ls "${_arg_password_item}/ca" > "${work}/ca-password-item"
+  local pass_data="${ca_workdir}/ca-password-item"
+  pass ls "${_arg_password_item}/ca" > "${ca_workdir}/ca-password-item"
   awk '/-----BEGIN [A-Z]+ PRIVATE KEY-----/{f=1}/-----END [A-Z]+ PRIVATE KEY-----/{print;f=0}f' "${pass_data}" > "${ca_workdir}/private-key"
   awk '/-----BEGIN CERTIFICATE-----/{f=1}/-----END CERTIFICATE-----/{print;f=0}f' "${pass_data}" > "${ca_workdir}/certificate"
   awk '/-----BEGIN OPENSSL CONFIG-----/{f=1;next}/-----END OPENSSL CONFIG-----/{f=0}f' "${pass_data}" | sed -e "s@WORK@${ca_workdir}@g" > "${ca_workdir}/openssl.conf"
   awk '/-----BEGIN INDEX ATTRIBUTES-----/{f=1;next}/-----END INDEX ATTRIBUTES-----/{f=0}f' "${pass_data}" > "${ca_workdir}/index.txt.attr"
   # overwrite the password item with the db now
-  pass ls "${_arg_password_item}/db" > "${work}/ca-password-item"
+  pass ls "${_arg_password_item}/db" > "${ca_workdir}/ca-password-item"
   # the serial number in use is line 2
   awk 'NR == 2 { print }' "${pass_data}" > "${ca_workdir}/serial"
   # and the database is everything after
   awk 'NR > 2 { print }' "${pass_data}" > "${ca_workdir}/index.txt"
-  rm "${work}/ca-password-item"
+  rm "${ca_workdir}/ca-password-item"
   # finally make the newcerts dir
   mkdir -p "${ca_workdir}/ephemeral/newcerts"
 }
@@ -520,7 +553,7 @@ copy_cattrs () {
   local -A ca_policy
   while IFS= read -r line ; do
     [[ "${line}" ]] || continue # skip blank lines
-    [[ "${line:0:1}" == "[" ]] && continue # skip section headers
+    [[ "${line:0:1}" == "[" ]] && continue # skip section headers - and argbash would like a ]
     k="${line%=*}" ; k="${k% }" ; v="${line#*=}" v="${v# }"
     case "${k}" in
       # we're kinda cheating on "reading" the openssl config file without sections.
@@ -643,7 +676,10 @@ case "${_arg_action}" in
   # revoke a specified certificate
   revoke)   : ;;
   # show the CA public certificate
-  show)     : ;;
+  show)
+    unpack_ca
+    openssl x509 -in "${ca_workdir}/certificate" -noout -text
+  ;;
   # create a CSR and sign it with this CA, getting the cert
   makecert)
     build_certreq
