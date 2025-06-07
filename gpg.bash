@@ -437,7 +437,7 @@ gpg_genkey_data () {
   local ctype="${1}"
   local gpg_email="${2:-}"    ; [[ -n "${_arg_email}" ]] && gpg_email="${_arg_email}"
   local gpg_realname="${3:-}" ; [[ -n "${_arg_name}"  ]] && gpg_realname="${_arg_name}"
-  local pass="${4:-}"         ; [[ "${#@}" -lt 4 ]] && { unset pass ; using_pw=false ; }
+  local pass="${4:-}"         ; [[ "${#@}" -lt 4 ]] && { unset pass ; using_pw="${I_AM_PREPARED_TO_LOCK_MYSELF_OUT:-false}" ; }
   local characters="${CHARACTER_SET}"
   [[ "${_arg_nosym}" == "on" ]] && characters="${CHARACTER_SET_NO_SYMBOLS}"
   [[ "${using_pw}" == "true" ]] && {
