@@ -21,10 +21,27 @@ export GPG_TTY="${GPG_TTY:-$(tty 2>/dev/null)}"
 which gpg2 &>/dev/null && GPG="gpg2"
 [[ -n $GPG_AGENT_INFO || $GPG == "gpg2" ]] && GPG_OPTS+=( "--batch" "--use-agent" )
 
+# initially set up to use user ref in existing keyring...
+gpg_words=(-u "0x${PASSWORD_STORE_SIGNING_KEY}")
+
 # is the gpg secret key available?
 "$GPG" --list-secret-keys --with-colons | grep -qF "fpr:::::::::${PASSWORD_STORE_SIGNING_KEY}:" || {
   # is the key in the password store?
-  :
+  IFS= read -r item rest < <(find "${PASSWORD_STORE_DIR}" -name "${PASSWORD_STORE_SIGNING_KEY}.gpg")
+  [[ "${item}" ]] && {
+    item="${item#"${PASSWORD_STORE_DIR}/"}"
+    item="${item%.gpg}"
+    # we can reconsider this if we patch the pass gpg extension to strip a leading 0x
+    gpg_words=(-u "${PASSWORD_STORE_SIGNING_KEY}")
+  }
 }
 
-$GPG -u "0x${PASSWORD_STORE_SIGNING_KEY}" "${GPG_OPTS[@]}" --output "${PREFIX}/.extensions/${1}.bash.sig" --detach-sig "${PREFIX}/.extensions/${1}.bash"
+gpg_words+=("${GPG_OPTS[@]}"
+           --output     "${PREFIX}/.extensions/${1}.bash.sig"
+           --detach-sig "${PREFIX}/.extensions/${1}.bash")
+
+if [[ "${item}" ]] ; then
+  pass gpg passthrough "${gpg_words[@]}"
+else
+  $GPG "${gpg_words[@]}"
+fi
