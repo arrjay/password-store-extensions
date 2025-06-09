@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-set -ex
+set -e
 
 # I loathe keeping track of the gnupg args, so here.
 [[ -n "${1}" ]] || { echo "extension name required" ; exit 1 ; }
