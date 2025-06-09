@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-set -e
+set -ex
 
 # I loathe keeping track of the gnupg args, so here.
 [[ -n "${1}" ]] || { echo "extension name required" ; exit 1 ; }
@@ -21,5 +21,10 @@ export GPG_TTY="${GPG_TTY:-$(tty 2>/dev/null)}"
 which gpg2 &>/dev/null && GPG="gpg2"
 [[ -n $GPG_AGENT_INFO || $GPG == "gpg2" ]] && GPG_OPTS+=( "--batch" "--use-agent" )
 
+# is the gpg secret key available?
+"$GPG" --list-secret-keys --with-colons | grep -qF "fpr:::::::::${PASSWORD_STORE_SIGNING_KEY}:" || {
+  # is the key in the password store?
+  :
+}
 
-$GPG -u "0x${PASSWORD_STORE_SIGNING_KEY}" --output "${PREFIX}/.extensions/${1}.bash.sig" --detach-sig "${PREFIX}/.extensions/${1}.bash"
+$GPG -u "0x${PASSWORD_STORE_SIGNING_KEY}" "${GPG_OPTS[@]}" --output "${PREFIX}/.extensions/${1}.bash.sig" --detach-sig "${PREFIX}/.extensions/${1}.bash"

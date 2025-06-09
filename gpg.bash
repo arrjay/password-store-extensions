@@ -1,5 +1,5 @@
 #!/bin/bash
-set -x
+#set -x
 
 # run if the script is sourced
 # this threw all the argbash stuff in a conditional!
@@ -620,10 +620,8 @@ gpg_import_keyset () {
     err_req_mdata
     merge_item="$(pull_pass_item "${_arg_id}")"
     uid="$(gpg_import_keyset "${_arg_id}")"
-    cat "${pass_data}/item"
     "${GPG}" --batch --passphrase-fd 0 --pinentry-mode loopback --import "${_arg_mergedata}" < "${pass_data}/string"
     gpg_export_keyset "${uid}"
-    cat "${pass_data}/item"
     pass insert -m "${merge_item}" < "${pass_data}/item"
     (cd "${PREFIX}/${_arg_storepath}" && git log -1 HEAD --oneline)
   ;;
@@ -658,7 +656,7 @@ gpg_import_keyset () {
     pt_args=()
     [[ "${_arg_id}" ]] && {
       gpg_import_keyset "${_arg_id}" > /dev/null 2>&1 || exit 1
-      pt_args=("${pt_args[@]}" --pinentry-mode loopback --passphrase-file "${pass_data}/string")
+      pt_args=("${pt_args[@]}" --use-agent --pinentry-mode loopback --passphrase-file "${pass_data}/string")
     }
 
     [[ "${_arg_quiet}" == "on" ]] && exec 2>/dev/null # the script I have to validate signatures whines about gpg doing trustdb updates...
