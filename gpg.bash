@@ -306,6 +306,12 @@ for cmd in pass mktemp awk gpgconf tr wc head ; do
   type "${cmd}" 2>/dev/null 1>&2 || { printf '%s required, please add to PATH\n' "${cmd}" 1>&2 ; exit 1 ; }
 done
 
+check_qrc_commands () {
+  for cmd in convert paperkey qrencode ; do
+    type "${cmd}" 2>/dev/null 1>&2 || { printf '%s required, please add to PATH\n' "${cmd}" 1>&2 ; exit 1 ; }
+  done
+}
+
 # so this is...typically a nice password extension.
 # unless you invoked it outside pass, at which point
 # it becomes a gpg *wrapper*!
@@ -514,10 +520,6 @@ gpg_genkey_data () {
   printf '%s\n' '%commit'
 }
 
-export_qrcodebook () {
-  :
-}
-
 # GPG is from pass
 gpg_print_fpr () {
   local grip="${1}"
@@ -595,6 +597,130 @@ gpg_import_keyset () {
   gpg_print_fpr "${uid}"
 }
 
+rot () {
+  convert -set label '' -label '' -rotate "${@}" 2>/dev/null
+}
+
+layout_impositions () {
+  local outputdir="${1}"
+  local lt="${pass_data}/leaf-tmp"
+  local st="${pass_data}/singleside-temp"
+  local dt="${pass_data}/doubleside-temp"
+  mkdir "${st}"
+  mkdir "${dt}"
+
+  rot 180 "${lt}/01.png" "${st}/p1s1f03.png"
+  rot 180 "${lt}/02.png" "${st}/p1s1f02.png"
+  rot 180 "${lt}/03.png" "${st}/p1s1f01.png"
+  cp      "${lt}/04.png" "${st}/p1s1f05.png"
+  cp      "${lt}/05.png" "${st}/p1s1f06.png"
+  rot 180 "${lt}/06.png" "${st}/p1s1f10.png"
+  rot 180 "${lt}/07.png" "${st}/p1s1f09.png"
+  cp      "${lt}/08.png" "${st}/p1s1f13.png"
+  cp      "${lt}/09.png" "${st}/p1s1f14.png"
+  cp      "${lt}/10.png" "${st}/p1s1f15.png"
+  cp      "${lt}/11.png" "${st}/p1s1f16.png"
+  rot 180 "${lt}/12.png" "${st}/p1s1f12.png"
+  rot 180 "${lt}/13.png" "${st}/p1s1f11.png"
+  cp      "${lt}/14.png" "${st}/p1s1f07.png"
+  cp      "${lt}/15.png" "${st}/p1s1f08.png"
+  rot 180 "${lt}/16.png" "${st}/p1s1f04.png"
+
+  rot  90 "${lt}/01.png" "${dt}/p1s2f7.png"
+  rot 270 "${lt}/02.png" "${dt}/p1s1f8.png"
+  rot 270 "${lt}/03.png" "${dt}/p1s1f2.png"
+  rot  90 "${lt}/04.png" "${dt}/p1s2f1.png"
+  rot 270 "${lt}/05.png" "${dt}/p1s2f2.png"
+  rot  90 "${lt}/06.png" "${dt}/p1s1f1.png"
+  rot  90 "${lt}/07.png" "${dt}/p1s1f7.png"
+  rot 270 "${lt}/08.png" "${dt}/p1s2f8.png"
+  rot 270 "${lt}/09.png" "${dt}/p1s2f6.png"
+  rot  90 "${lt}/10.png" "${dt}/p1s1f5.png"
+  rot  90 "${lt}/11.png" "${dt}/p1s1f3.png"
+  rot 270 "${lt}/12.png" "${dt}/p1s2f4.png"
+  rot  90 "${lt}/13.png" "${dt}/p1s2f3.png"
+  rot 270 "${lt}/14.png" "${dt}/p1s1f4.png"
+  rot 270 "${lt}/15.png" "${dt}/p1s1f6.png"
+  rot  90 "${lt}/16.png" "${dt}/p1s2f5.png"
+
+  shred "${lt}"/*.png
+  rm "${lt}"/*.png
+  rmdir "${lt}"
+
+  montage "${st}"/p1s1f*.png -tile 4x4 -geometry '425x578>+4+3' -set label '' -label '' "${outputdir}/singleside.pdf"
+  shred "${st}"/p1s1f*.png
+  rm "${st}"/p1s1f*.png
+  rmdir "${st}"
+
+  montage "${dt}"/p1s1f*.png -tile 2x4 -geometry '578x452>+4+3' -set label '' -label '' "${dt}/p1s1.png"
+  shred "${dt}"/p1s1f*.png
+  rm "${dt}"/p1s1f*.png
+  montage "${dt}"/p1s2f*.png -tile 2x4 -geometry '578x452>+4+3' -set label '' -label '' "${dt}/p1s2.png"
+  shred "${dt}"/p1s2f*.png
+  rm "${dt}"/p1s2f*.png
+
+  convert "${dt}"/p1s?.png -quality 100 "${outputdir}/doubleside.pdf" 2>/dev/null
+  shred "${dt}"/p1s?.png
+  rm "${dt}"/p1s?.png
+  rmdir "${dt}"
+}
+
+qrencode_pages () {
+  local inputfile="${1}"
+  local outputdir="${2}"
+  local pagenr=1
+  local textwrap=33
+  local spaces_in_line=$((textwrap - 2))
+  local cvt_fntopts=(-font FreeMono -pointsize 18)
+
+  # working data directory for generating qrs/images
+  mkdir "${pass_data}/qr-tmp" < /dev/null
+  # save STDIN as the last page
+  cat - > "${pass_data}/qr-tmp/page_zz"
+  # the rest of our data for encoding comes from the input file
+  split "${inputfile}" -n14 "${pass_data}/qr-tmp/page_"
+
+  # directory for page leaves
+  mkdir "${pass_data}/leaf-tmp"
+  # create the first page from the paperkey-header
+  convert -background white "${cvt_fntopts[@]}" \
+    label:"$( < "${pass_data}/paperkey-header" )" "${pass_data}/leaf-tmp/01.png" 2>/dev/null
+
+  # create using qrencode + imagemagick, running through the data
+  for file in "${pass_data}/qr-tmp"/page_* ; do
+    qrpage="$(mktemp)"
+    pagenr=$((pagenr + 1))
+    printf '%02d:%s' "${pagenr}" "$(<"${file}")" | qrencode -s 5 -l H -8 -o "${qrpage}"
+    convert "${qrpage}" -background white "${cvt_fntopts[@]}" \
+      label:"$(fold -w${textwrap} < "${file}") $(printf '\n\n%-'${spacect}'s%02d\n' '' ${pagenr})" \
+      -gravity center -append "${pass_data}/leaf-tmp/$(printf '%02d' "${pagenr}").png" 2>/dev/null
+    shred "${file}"
+    shred "${qrpage}"
+  done
+
+  rmdir "${pass_data}/qr-tmp"
+
+  layout_impositions "${outputdir}"
+}
+
+create_qrcode_booktar () {
+  local uid="${1}"
+  local gpg_exp_opts=(--export-options export-minimal --batch --passphrase-fd 0 --pinentry-mode loopback)
+  "${GPG}" "${gpg_exp_opts[@]}" --export-secret-key "${uid}" < "${pass_data}/string" | paperkey --output-type raw | base64 -w0 > "${pass_data}/paperkey-secret"
+  "${GPG}" "${gpg_exp_opts[@]}" --export            "${uid}" < /dev/null                                          | base64 -w0 > "${pass_data}/paperkey-public"
+  "${GPG}" --keyid-format 0xLONG --list-keys --fingerprint "${uid}" | sed 's/ = /\n/' | fold -s -w50 > "${pass_data}/paperkey-header"
+  mkdir -p "${pass_data}/qr-export"/{pub,sec}
+  
+  qrencode_pages "${pass_data}/paperkey-secret" "${pass_data}/qr-export/sec" < "${pass_data}/string"
+  echo "https://github.com/arrjay/keymat" | qrencode_pages "${pass_data}/paperkey-public" "${pass_data}/qr-export/pub"
+
+  ( cd "${pass_data}" && tar czf "${pass_data}/qr-export.tgz" --owner=0 --group=0 qr-export )
+  shred "${pass_data}/qr-export"/{pub,sec}/*
+  rm "${pass_data}/qr-export"/{pub,sec}/*
+  rmdir "${pass_data}/qr-export"/{pub,sec}
+  rmdir "${pass_data}/qr-export"
+}
+
 # GPG is from pass
 [[ "${sourced}" -eq 0 ]] || case "${_arg_verb[0]}" in
   generate)
@@ -647,7 +773,13 @@ gpg_import_keyset () {
     setup_and_exec
   ;;
   qr-export)
-    :
+    err_req_item
+    check_qrc_commands
+    # we're about to throw a tarball out...let's see if you're a tty today
+    [[ -t 1 ]] && { printf '%s\n' 'this command will dump a tarball to stdout, and that is currently a tty' 1>&2 ; exit 1 ; }
+    uid="$(gpg_import_keyset "${_arg_id}")"
+    create_qrcode_booktar "${uid}"
+    cat "${pass_data}/qr-export.tgz"
   ;;
   passthrough)
     # this removes the first verb - 'passthrough' and hands the rest to GPG...
