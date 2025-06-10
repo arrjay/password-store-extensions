@@ -695,7 +695,9 @@ qrencode_pages () {
       label:"$(fold -w${textwrap} < "${file}") $(printf '\n\n%-'${spacect}'s%02d\n' '' ${pagenr})" \
       -gravity center -append "${pass_data}/leaf-tmp/$(printf '%02d' "${pagenr}").png" 2>/dev/null
     shred "${file}"
+    rm "${file}"
     shred "${qrpage}"
+    rm "${qrpage}"
   done
 
   rmdir "${pass_data}/qr-tmp"
