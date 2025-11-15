@@ -579,7 +579,6 @@ gpg_import_keyset () {
   local count
   local uid fpr
   pull_pass_item "${item}" > /dev/null || return 1
-  cat "${pass_data}/item" 1>&2
   head -n1 "${pass_data}/item" > "${pass_data}/string"
   awk "/^${D}BEGIN OWNER TRUST BLOCK${D}/{f=1;next}/^${D}END OWNER TRUST BLOCK${D}/{f=0}f" < "${pass_data}/item" > "${pass_data}/ownertrust"
   awk "/^${D}BEGIN PGP PRIVATE KEY BLOCK${D}/{f=1}/^${D}END PGP PRIVATE KEY BLOCK${D}/{print;f=0}f" < "${pass_data}/item" > "${pass_data}/private"
@@ -587,7 +586,6 @@ gpg_import_keyset () {
   awk "/^${D}BEGIN PGP PUBLIC KEY BLOCK${D}/{f=1}/^${D}END PGP PUBLIC KEY BLOCK${D}/{if (f==1) {print;f=0};}f" < "${pass_data}/item" > "${pass_data}/public"
   # grab the revocation certificate if we have it
   awk "/^${D}BEGIN REVOCATION BLOCK${D}/{f=1;next}/${D}END REVOCATION BLOCK${D}/{f=0}f" < "${pass_data}/item" > "${pass_data}/revocation"
-  cat "${pass_data}/revocation" 1>&2
   # we splice in the tail by couting most of the lines we've exported...
   count="$(wc -l "${pass_data}/ownertrust" "${pass_data}/private" "${pass_data}/public" "${pass_data}/revocation" | awk 'END { print $1}')"
   # but we need to account for the ownertrust header/footer and password string.
