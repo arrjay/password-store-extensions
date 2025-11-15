@@ -554,8 +554,10 @@ gpg_grab_uid () {
 
 # GPG is from pass
 gpg_export_keyset () {
-  local uid="${1}"
+  local uid="${1}" fpr
   [[ "${uid}" ]] || uid="${_arg_email}"
+  fpr="$(gpg_print_fpr "${uid}")"
+  local revocfile="${gpg_home}/openpgp-revocs.d/${fpr}.rev"
   {
     cat "${pass_data}/string"
     printf '%s%s%s\n' "${D}" 'BEGIN OWNER TRUST BLOCK' "${D}"
@@ -563,27 +565,35 @@ gpg_export_keyset () {
     printf '%s%s%s\n' "${D}" 'END OWNER TRUST BLOCK' "${D}"
     "${GPG}" --batch --passphrase-fd 0 --pinentry-mode loopback --armor --export-secret-key "${uid}" < "${pass_data}/string"
     "${GPG}" --batch --passphrase-fd 0 --pinentry-mode loopback --armor --export "${uid}" < "${pass_data}/string"
-    local revocations
-    revocations=("${gpg_home}/openpgp-revocs.d/"*.rev)
-    [[ -f "${revocations[0]}" ]] && cat "${revocations[0]}"
+    [[ -f "${revocfile}" ]] && {
+      printf '%s%s%s\n' "${D}" 'BEGIN REVOCATION BLOCK' "${D}"
+      cat "${revocfile}"
+      printf '%s%s%s\n' "${D}" 'END REVOCATION BLOCK' "${D}"
+    }
   } > "${pass_data}/item"
-  gpg_print_fpr "${uid}"
+  printf '%s\n' "${fpr}"
 }
 
 gpg_import_keyset () {
   local item="${1}"
   local count
-  local uid
+  local uid fpr
   pull_pass_item "${item}" > /dev/null || return 1
+  cat "${pass_data}/item" 1>&2
   head -n1 "${pass_data}/item" > "${pass_data}/string"
   awk "/^${D}BEGIN OWNER TRUST BLOCK${D}/{f=1;next}/^${D}END OWNER TRUST BLOCK${D}/{f=0}f" < "${pass_data}/item" > "${pass_data}/ownertrust"
   awk "/^${D}BEGIN PGP PRIVATE KEY BLOCK${D}/{f=1}/^${D}END PGP PRIVATE KEY BLOCK${D}/{print;f=0}f" < "${pass_data}/item" > "${pass_data}/private"
   # we carefully step around the revocation certificate...
   awk "/^${D}BEGIN PGP PUBLIC KEY BLOCK${D}/{f=1}/^${D}END PGP PUBLIC KEY BLOCK${D}/{if (f==1) {print;f=0};}f" < "${pass_data}/item" > "${pass_data}/public"
-  # we splice in the tail by couting most of the lines we've exported... (this is probably the revocation certificate)
-  count="$(wc -l "${pass_data}/ownertrust" "${pass_data}/private" "${pass_data}/public" | awk 'END { print $1}')"
+  # grab the revocation certificate if we have it
+  awk "/^${D}BEGIN REVOCATION BLOCK${D}/{f=1;next}/${D}END REVOCATION BLOCK${D}/{f=0}f" < "${pass_data}/item" > "${pass_data}/revocation"
+  cat "${pass_data}/revocation" 1>&2
+  # we splice in the tail by couting most of the lines we've exported...
+  count="$(wc -l "${pass_data}/ownertrust" "${pass_data}/private" "${pass_data}/public" "${pass_data}/revocation" | awk 'END { print $1}')"
   # but we need to account for the ownertrust header/footer and password string.
   count=$((count + 4))
+  # and the revocation block if defined.
+  [[ -s "${pass_data}/revocation" ]] && count=$((count + 2))
   tail "-n+${count}" "${pass_data}/item" > "${pass_data}/trailer"
 
   # now that we have the *files* we can wire up gpg.
@@ -591,10 +601,16 @@ gpg_import_keyset () {
   "${GPG}" --import-ownertrust "${pass_data}/ownertrust"
   "${GPG}" --passphrase-file "${pass_data}/string" --pinentry-mode loopback --import "${pass_data}/private"
 
-  # finally, return the grip we imported
   # we don't, uh, necessarily work with multiple keys here.
   uid="$(gpg_grab_uid)"
-  gpg_print_fpr "${uid}"
+  # we also ned to rearrange the revocation certificate for round-tripping.
+  fpr="$(gpg_print_fpr "${uid}")"
+  [[ -s "${pass_data}/revocation" ]] && {
+    local revocfile="${gpg_home}/openpgp-revocs.d/${fpr}.rev"
+    mkdir -p "${revocfile%/*}"
+    mv "${pass_data}/revocation" "${revocfile}"
+  }
+  printf '%s\n' "${fpr}"
 }
 
 rot () {
