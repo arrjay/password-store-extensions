@@ -60,8 +60,8 @@ _arg_nosym="off"
 _arg_exec="$SHELL -i"
 _arg_storepath="s/gpg"
 _arg_identlink="on"
-_arg_importkeys="$PASS_GPG_IMPORT_FILE"
-_arg_importtrust="$PASS_GPG_OWNERTRUST_FILE"
+_arg_importkeys="${PASS_GPG_IMPORT_FILE:-}"
+_arg_importtrust="${PASS_GPG_OWNERTRUST_FILE:-}"
 _arg_quiet="off"
 _arg_mergedata=
 
@@ -80,8 +80,8 @@ print_help()
 	printf '\t%s\n' "-c, --exec: for exec/run/shell, execute command string (default: '$SHELL -i')"
 	printf '\t%s\n' "-S, --storepath: default storage path for generated secrets (default: 's/gpg')"
 	printf '\t%s\n' "-I, --identlink, --no-identlink: create symlinks to track GPG identities easier (on by default)"
-	printf '\t%s\n' "-K, --importkeys: import additional keys to pass-wrapped GPG (default: '$PASS_GPG_IMPORT_FILE')"
-	printf '\t%s\n' "-O, --importtrust: import ownertrust file (default: '$PASS_GPG_OWNERTRUST_FILE')"
+	printf '\t%s\n' "-K, --importkeys: import additional keys to pass-wrapped GPG (default: '${PASS_GPG_IMPORT_FILE:-}')"
+	printf '\t%s\n' "-O, --importtrust: import ownertrust file (default: '${PASS_GPG_OWNERTRUST_FILE:-}')"
 	printf '\t%s\n' "-Q, --quiet, --no-quiet: attempt to make GPG quieter in passthrough (off by default)"
 	printf '\t%s\n' "-m, --mergedata: path to datafile for merging (no default)"
 	printf '\t%s\n' "-h, --help: Prints help"
@@ -735,7 +735,7 @@ create_qrcode_booktar () {
 }
 
 # GPG is from pass
-[[ "${sourced}" -eq 0 ]] || case "${_arg_verb[0]}" in
+[[ "${sourced}" -eq 0 ]] || case "${_arg_verb[0]:-}" in
   generate)
     err_req_name
     err_req_email
