@@ -513,9 +513,6 @@ gpg_genkey_data () {
     false)
       printf '%s\n' '%no-ask-passphrase' '%no-protection'
     ;;
-    *)
-      printf '%s: %s\n' Passphrase "${pass}"
-    ;;
   esac
   printf '%s\n' '%commit'
 }
@@ -742,7 +739,11 @@ create_qrcode_booktar () {
   generate)
     err_req_name
     err_req_email
-    gpg_genkey_data "${_arg_ciphertype}" | "${GPG}" --gen-key --batch 2>/dev/null 1>&2
+    gpg_opts=()
+    gpg_genkey_data "${_arg_ciphertype}" > "${pass_data}/gpg.batch"
+    plen="$(wc -c "${pass_data}/string")" ; plen="${plen% *}"
+    [[ "${plen}" -gt 1 ]] && gpg_opts=(--pinentry-mode=loopback --passphrase-file "${pass_data}/string")
+    "${GPG}" "${gpg_opts[@]}" --gen-key --batch 2>/dev/null 1>&2 < "${pass_data}/gpg.batch"
     # gpg_export_keyset creates the pass item...
     grip=$(gpg_export_keyset)
     # we stomped on stdout here because the user doesn't get to _insert_ a password.
@@ -805,6 +806,14 @@ create_qrcode_booktar () {
     [[ "${_arg_id}" ]] && {
       gpg_import_keyset "${_arg_id}" > /dev/null 2>&1 || exit 1
       pt_args=("${pt_args[@]}" --use-agent --pinentry-mode loopback --passphrase-file "${pass_data}/string")
+      # walk through the verb args and *unset* any other passphrase-files (and their arguments!), augh
+      _ctr=0
+      while [[ "${_ctr}" -lt "${#_arg_verb[@]}" ]] ; do
+        case "${_arg_verb[${_ctr}]}" in
+          --passphrase-file) unset -v "_arg_verb[${_ctr}]" ; unset -v "_arg_verb[$((_ctr + 1))]" ;;
+        esac
+	_ctr=$((ctr++))
+      done
     }
 
     [[ "${_arg_quiet}" == "on" ]] && exec 2>/dev/null # the script I have to validate signatures whines about gpg doing trustdb updates...
