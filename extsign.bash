@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-set -e
+set -ex
 
 # I loathe keeping track of the gnupg args, so here.
 [[ -n "${1}" ]] || { echo "extension name required" ; exit 1 ; }
@@ -45,3 +45,7 @@ if [[ "${item}" ]] ; then
 else
   $GPG "${gpg_words[@]}"
 fi
+
+# scream louder if things didn't work
+[[ -e "${PREFIX}/.extensions/${1}.bash.sig" ]] || exit 1
+[[ "${PREFIX}/.extensions/${1}.bash" -nt "${PREFIX}/.extensions/${1}.bash.sig" ]] && exit 1
