@@ -4,7 +4,7 @@
 # run if the script is sourced
 # this threw all the argbash stuff in a conditional!
 (return 0 2>/dev/null 1>&2) && sourced=1 || sourced=0
-[ "${sourced}" -eq 1 ] && {
+[[ "${sourced}" -eq 1 ]] && {
 
 # Created by argbash-init v2.10.0
 # Rearrange the order of options below according to what you would like to see in the help message.
@@ -21,6 +21,7 @@
 # ARG_OPTIONAL_SINGLE([importtrust],[O],[import ownertrust file],[$PASS_GPG_OWNERTRUST_FILE])
 # ARG_OPTIONAL_BOOLEAN([quiet],[Q],[attempt to make GPG quieter in passthrough])
 # ARG_OPTIONAL_SINGLE([mergedata],[m],[path to datafile for merging])
+# ARG_OPTIONAL_SINGLE([subkey-usage],[P],[purpose flag for generated subkey],[encrypt])
 # ARG_POSITIONAL_INF([verb],[generate,privkey,pubkey,phrase,qr-export,shell,passthrough,mergedata],[0])
 # ARG_DEFAULTS_POS([])
 # ARG_HELP([gpg (key) operations for password-store])
@@ -42,7 +43,7 @@ die()
 
 begins_with_short_option()
 {
-	local first_option all_short_options='uNECLXcSIKOQmh'
+	local first_option all_short_options='uNECLXcSIKOQmPh'
 	first_option="${1:0:1}"
 	test "$all_short_options" = "${all_short_options/$first_option/}" && return 1 || return 0
 }
@@ -64,12 +65,13 @@ _arg_importkeys="${PASS_GPG_IMPORT_FILE:-}"
 _arg_importtrust="${PASS_GPG_OWNERTRUST_FILE:-}"
 _arg_quiet="off"
 _arg_mergedata=
+_arg_subkey_usage="encrypt"
 
 
 print_help()
 {
 	printf '%s\n' "gpg (key) operations for password-store"
-	printf 'Usage: %s [-u|--id <arg>] [-N|--name <arg>] [-E|--email <arg>] [-C|--ciphertype <arg>] [-L|--passlength <arg>] [-X|--(no-)nosym] [-c|--exec <arg>] [-S|--storepath <arg>] [-I|--(no-)identlink] [-K|--importkeys <arg>] [-O|--importtrust <arg>] [-Q|--(no-)quiet] [-m|--mergedata <arg>] [-h|--help] [<verb-1>] ... [<verb-n>] ...\n' "$0"
+	printf 'Usage: %s [-u|--id <arg>] [-N|--name <arg>] [-E|--email <arg>] [-C|--ciphertype <arg>] [-L|--passlength <arg>] [-X|--(no-)nosym] [-c|--exec <arg>] [-S|--storepath <arg>] [-I|--(no-)identlink] [-K|--importkeys <arg>] [-O|--importtrust <arg>] [-Q|--(no-)quiet] [-m|--mergedata <arg>] [-P|--subkey-usage <arg>] [-h|--help] [<verb-1>] ... [<verb-n>] ...\n' "$0"
 	printf '\t%s\n' "<verb>: generate,privkey,pubkey,phrase,qr-export,shell,passthrough,mergedata"
 	printf '\t%s\n' "-u, --id: gpg/pass id to use (no default)"
 	printf '\t%s\n' "-N, --name: gpg identity name for creation (no default)"
@@ -80,10 +82,11 @@ print_help()
 	printf '\t%s\n' "-c, --exec: for exec/run/shell, execute command string (default: '$SHELL -i')"
 	printf '\t%s\n' "-S, --storepath: default storage path for generated secrets (default: 's/gpg')"
 	printf '\t%s\n' "-I, --identlink, --no-identlink: create symlinks to track GPG identities easier (on by default)"
-	printf '\t%s\n' "-K, --importkeys: import additional keys to pass-wrapped GPG (default: '${PASS_GPG_IMPORT_FILE:-}')"
-	printf '\t%s\n' "-O, --importtrust: import ownertrust file (default: '${PASS_GPG_OWNERTRUST_FILE:-}')"
+	printf '\t%s\n' "-K, --importkeys: import additional keys to pass-wrapped GPG (default: '$PASS_GPG_IMPORT_FILE')"
+	printf '\t%s\n' "-O, --importtrust: import ownertrust file (default: '$PASS_GPG_OWNERTRUST_FILE')"
 	printf '\t%s\n' "-Q, --quiet, --no-quiet: attempt to make GPG quieter in passthrough (off by default)"
 	printf '\t%s\n' "-m, --mergedata: path to datafile for merging (no default)"
+	printf '\t%s\n' "-P, --subkey-usage: purpose flag for generated subkey (default: 'encrypt')"
 	printf '\t%s\n' "-h, --help: Prints help"
 }
 
@@ -241,6 +244,17 @@ parse_commandline()
 				;;
 			-m*)
 				_arg_mergedata="${_key##-m}"
+				;;
+			-P|--subkey-usage)
+				test $# -lt 2 && die "Missing value for the optional argument '$_key'." 1
+				_arg_subkey_usage="$2"
+				shift
+				;;
+			--subkey-usage=*)
+				_arg_subkey_usage="${_key##--subkey-usage=}"
+				;;
+			-P*)
+				_arg_subkey_usage="${_key##-P}"
 				;;
 			-h|--help)
 				print_help
@@ -493,7 +507,7 @@ gpg_genkey_data () {
        Key-Usage sign \
        Subkey-Type ecdh \
        Subkey-Curve Curve25519 \
-       Subkey-Usage encrypt
+       Subkey-Usage "${_arg_subkey_usage}"
     ;;
     rsa)
       printf '%s: %s\n' \
@@ -502,7 +516,7 @@ gpg_genkey_data () {
        Key-Usage sign \
        Subkey-Type rsa \
        Subkey-Length 4096 \
-       Subkey-Usage encrypt
+       Subkey-Usage "${_arg_subkey_usage}"
     ;;
     *)
       printf '%s\n' 'only GPG key cipher settings for RSA [rsa] and ECC [ecc] are supported' 1>&2
@@ -728,7 +742,7 @@ create_qrcode_booktar () {
   "${GPG}" "${gpg_exp_opts[@]}" --export            "${uid}" < /dev/null                                          | base64 -w0 > "${pass_data}/paperkey-public"
   "${GPG}" --keyid-format 0xLONG --list-keys --fingerprint "${uid}" | sed 's/ = /\n/' | fold -s -w50 > "${pass_data}/paperkey-header"
   mkdir -p "${pass_data}/qr-export"/{pub,sec}
-  
+
   qrencode_pages "${pass_data}/paperkey-secret" "${pass_data}/qr-export/sec" < "${pass_data}/string"
   echo "https://github.com/arrjay/keymat" | qrencode_pages "${pass_data}/paperkey-public" "${pass_data}/qr-export/pub"
 
