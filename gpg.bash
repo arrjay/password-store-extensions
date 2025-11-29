@@ -499,7 +499,10 @@ gpg_genkey_data () {
       printf '%s: %s\n' \
        Key-Type rsa \
        Key-Length 4096 \
-       Key-Usage "encrypt sign"
+       Key-Usage sign \
+       Subkey-Type rsa \
+       Subkey-Length 4096 \
+       Subkey-Usage encrypt
     ;;
     *)
       printf '%s\n' 'only GPG key cipher settings for RSA [rsa] and ECC [ecc] are supported' 1>&2
