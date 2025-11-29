@@ -407,6 +407,8 @@ start_gpg () {
   [ "${_arg_importtrust}" ] && {
     "${GPG}" --import-ownertrust < "${_arg_importtrust}" > /dev/null 2>&1
   }
+  ssh_sock="$(GNUPGHOME="${GNUPGHOME}" gpg-connect-agent 'GETINFO ssh_socket_name' /bye | head -n1 | cut -d' ' -f2)"
+  export SSH_AUTH_SOCK="${ssh_sock}"
   return 0 # so we're just gonna try to carry on.
 }
 
