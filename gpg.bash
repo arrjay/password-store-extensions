@@ -82,8 +82,8 @@ print_help()
 	printf '\t%s\n' "-c, --exec: for exec/run/shell, execute command string (default: '$SHELL -i')"
 	printf '\t%s\n' "-S, --storepath: default storage path for generated secrets (default: 's/gpg')"
 	printf '\t%s\n' "-I, --identlink, --no-identlink: create symlinks to track GPG identities easier (on by default)"
-	printf '\t%s\n' "-K, --importkeys: import additional keys to pass-wrapped GPG (default: '$PASS_GPG_IMPORT_FILE')"
-	printf '\t%s\n' "-O, --importtrust: import ownertrust file (default: '$PASS_GPG_OWNERTRUST_FILE')"
+	printf '\t%s\n' "-K, --importkeys: import additional keys to pass-wrapped GPG (default: '${PASS_GPG_IMPORT_FILE:-}')"
+	printf '\t%s\n' "-O, --importtrust: import ownertrust file (default: '${PASS_GPG_OWNERTRUST_FILE:-}')"
 	printf '\t%s\n' "-Q, --quiet, --no-quiet: attempt to make GPG quieter in passthrough (off by default)"
 	printf '\t%s\n' "-m, --mergedata: path to datafile for merging (no default)"
 	printf '\t%s\n' "-P, --subkey-usage: purpose flag for generated subkey (default: 'encrypt')"
@@ -490,6 +490,8 @@ gpg_genkey_data () {
   local gpg_realname="${3:-}" ; [[ -n "${_arg_name}"  ]] && gpg_realname="${_arg_name}"
   local pass="${4:-}"         ; [[ "${#@}" -lt 4 ]] && { unset pass ; using_pw="${I_AM_PREPARED_TO_LOCK_MYSELF_OUT:-false}" ; }
   local characters="${CHARACTER_SET}"
+  local ecc_subkey_curve=""
+  local ecc_subkey_type=""
   # set the pass data string to a blank line to start
   printf '\n' > "${pass_data}/string"
   # generate password if needed and replace the string
@@ -499,14 +501,20 @@ gpg_genkey_data () {
     [[ "${#pass}" -eq "${_arg_passlength:-32}" ]] || { printf '%s\n' 'could not generate password from /dev/urandom.' 1>&2 ; exit 1 ; }
     echo "${pass}" > "${pass_data}/string"
   }
+  # gpg only allows certain curves for certain key types. so that's spelled here.
+  case "${ctype}-${_arg_subkey_usage}" in
+    rsa-*) : ;;
+    ecc-encrypt) ecc_subkey_type="ecdh"  ; ecc_subkey_curve="Curve25519" ;;
+    ecc-*)       ecc_subkey_type="eddsa" ; ecc_subkey_curve="Ed25519"    ;;
+  esac
   case "${ctype}" in
     ecc)
       printf '%s: %s\n' \
        Key-Type eddsa \
        Key-Curve Ed25519 \
        Key-Usage sign \
-       Subkey-Type ecdh \
-       Subkey-Curve Curve25519 \
+       Subkey-Type "${ecc_subkey_type}" \
+       Subkey-Curve "${ecc_subkey_curve}" \
        Subkey-Usage "${_arg_subkey_usage}"
     ;;
     rsa)
@@ -765,6 +773,11 @@ create_qrcode_booktar () {
     "${GPG}" "${gpg_opts[@]}" --gen-key --batch 2>/dev/null 1>&2 < "${pass_data}/gpg.batch"
     # gpg_export_keyset creates the pass item...
     grip=$(gpg_export_keyset)
+    [[ "${grip:-}" ]] || {
+      echo "key generation failed" 1>&2
+      cat "${pass_data}/gpg.batch"
+      exit 1
+    }
     # we stomped on stdout here because the user doesn't get to _insert_ a password.
     pass insert -m "${_arg_storepath}/${grip}" < "${pass_data}/item" 2>/dev/null 1>&2
     # show the passdb modification in git though (assumes git-backing)
