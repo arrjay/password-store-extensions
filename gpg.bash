@@ -22,6 +22,7 @@
 # ARG_OPTIONAL_BOOLEAN([quiet],[Q],[attempt to make GPG quieter in passthrough])
 # ARG_OPTIONAL_SINGLE([mergedata],[m],[path to datafile for merging])
 # ARG_OPTIONAL_SINGLE([subkey-usage],[P],[purpose flag for generated subkey],[encrypt])
+# ARG_OPTIONAL_SINGLE([revoker],[R],[gpg algo:identity (flag) to use as revoker in key generation],[])
 # ARG_POSITIONAL_INF([verb],[generate,privkey,pubkey,phrase,qr-export,shell,passthrough,mergedata],[0])
 # ARG_DEFAULTS_POS([])
 # ARG_HELP([gpg (key) operations for password-store])
@@ -43,7 +44,7 @@ die()
 
 begins_with_short_option()
 {
-	local first_option all_short_options='uNECLXcSIKOQmPh'
+	local first_option all_short_options='uNECLXcSIKOQmPRh'
 	first_option="${1:0:1}"
 	test "$all_short_options" = "${all_short_options/$first_option/}" && return 1 || return 0
 }
@@ -66,12 +67,13 @@ _arg_importtrust="${PASS_GPG_OWNERTRUST_FILE:-}"
 _arg_quiet="off"
 _arg_mergedata=
 _arg_subkey_usage="encrypt"
+_arg_revoker=
 
 
 print_help()
 {
 	printf '%s\n' "gpg (key) operations for password-store"
-	printf 'Usage: %s [-u|--id <arg>] [-N|--name <arg>] [-E|--email <arg>] [-C|--ciphertype <arg>] [-L|--passlength <arg>] [-X|--(no-)nosym] [-c|--exec <arg>] [-S|--storepath <arg>] [-I|--(no-)identlink] [-K|--importkeys <arg>] [-O|--importtrust <arg>] [-Q|--(no-)quiet] [-m|--mergedata <arg>] [-P|--subkey-usage <arg>] [-h|--help] [<verb-1>] ... [<verb-n>] ...\n' "$0"
+	printf 'Usage: %s [-u|--id <arg>] [-N|--name <arg>] [-E|--email <arg>] [-C|--ciphertype <arg>] [-L|--passlength <arg>] [-X|--(no-)nosym] [-c|--exec <arg>] [-S|--storepath <arg>] [-I|--(no-)identlink] [-K|--importkeys <arg>] [-O|--importtrust <arg>] [-Q|--(no-)quiet] [-m|--mergedata <arg>] [-P|--subkey-usage <arg>] [-R|--revoker <arg>] [-h|--help] [<verb-1>] ... [<verb-n>] ...\n' "$0"
 	printf '\t%s\n' "<verb>: generate,privkey,pubkey,phrase,qr-export,shell,passthrough,mergedata"
 	printf '\t%s\n' "-u, --id: gpg/pass id to use (no default)"
 	printf '\t%s\n' "-N, --name: gpg identity name for creation (no default)"
@@ -87,6 +89,7 @@ print_help()
 	printf '\t%s\n' "-Q, --quiet, --no-quiet: attempt to make GPG quieter in passthrough (off by default)"
 	printf '\t%s\n' "-m, --mergedata: path to datafile for merging (no default)"
 	printf '\t%s\n' "-P, --subkey-usage: purpose flag for generated subkey (default: 'encrypt')"
+	printf '\t%s\n' "-R, --revoker: gpg algo:identity (flag) to use as revoker in key generation (no default)"
 	printf '\t%s\n' "-h, --help: Prints help"
 }
 
@@ -255,6 +258,17 @@ parse_commandline()
 				;;
 			-P*)
 				_arg_subkey_usage="${_key##-P}"
+				;;
+			-R|--revoker)
+				test $# -lt 2 && die "Missing value for the optional argument '$_key'." 1
+				_arg_revoker="$2"
+				shift
+				;;
+			--revoker=*)
+				_arg_revoker="${_key##--revoker=}"
+				;;
+			-R*)
+				_arg_revoker="${_key##-R}"
 				;;
 			-h|--help)
 				print_help
@@ -541,6 +555,10 @@ gpg_genkey_data () {
       printf '%s\n' '%no-ask-passphrase' '%no-protection'
     ;;
   esac
+  [[ "${_arg_revoker:-}" ]] && {
+    printf '%s: %s\n' \
+      Revoker "${_arg_revoker}"
+  }
   printf '%s\n' '%commit'
 }
 
@@ -554,6 +572,24 @@ gpg_print_fpr () {
         line="${line%:}"
         line="${line##*:}"
         echo "${line}"
+        return 0
+      ;;
+    esac
+  done < <("${GPG}" --list-keys --with-colons --with-fingerprint "${grip}")
+}
+
+# GPG is from pass
+# get the algorithm number of the public key asked for (useful for revocation pieces)
+gpg_grab_pub_algo () {
+  local grip="${1}"
+  local line
+  local algnr
+  while read -r line ; do
+    case "${line}" in
+      pub*)
+        algnr="${line#pub:*:*:}"
+        algnr="${algnr%%:*}"
+        echo "${algnr}"
         return 0
       ;;
     esac
