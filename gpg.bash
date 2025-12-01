@@ -17,11 +17,12 @@
 # ARG_OPTIONAL_SINGLE([exec],[c],[for exec/run/shell, execute command string],[$SHELL -i])
 # ARG_OPTIONAL_SINGLE([storepath],[S],[default storage path for generated secrets],[s/gpg])
 # ARG_OPTIONAL_BOOLEAN([identlink],[I],[create symlinks to track GPG identities easier],[on])
-# ARG_OPTIONAL_SINGLE([importkeys],[K],[import additional keys to pass-wrapped GPG],[$PASS_GPG_IMPORT_FILE])
-# ARG_OPTIONAL_SINGLE([importtrust],[O],[import ownertrust file],[$PASS_GPG_OWNERTRUST_FILE])
+# ARG_OPTIONAL_SINGLE([importkeys],[K],[import additional keys to pass-wrapped GPG],[${PASS_GPG_IMPORT_FILE:-}])
+# ARG_OPTIONAL_SINGLE([importtrust],[O],[import ownertrust file],[${PASS_GPG_OWNERTRUST_FILE:-}])
 # ARG_OPTIONAL_BOOLEAN([quiet],[Q],[attempt to make GPG quieter in passthrough])
 # ARG_OPTIONAL_SINGLE([mergedata],[m],[path to datafile for merging])
-# ARG_OPTIONAL_SINGLE([subkey-usage],[P],[purpose flag for generated subkey],[encrypt])
+# ARG_OPTIONAL_SINGLE([subkey-usage],[P],[purpose flag for generated/selected subkey],[encrypt])
+# ARG_OPTIONAL_SINGLE([subkey-dest],[],[destination card subkey],[$_arg_subkey_usage])
 # ARG_OPTIONAL_SINGLE([revoker],[R],[gpg algo:identity (flag) to use as revoker in key generation],[])
 # ARG_POSITIONAL_INF([verb],[generate,privkey,pubkey,phrase,qr-export,shell,passthrough,mergedata],[0])
 # ARG_DEFAULTS_POS([])
@@ -67,13 +68,14 @@ _arg_importtrust="${PASS_GPG_OWNERTRUST_FILE:-}"
 _arg_quiet="off"
 _arg_mergedata=
 _arg_subkey_usage="encrypt"
+_arg_subkey_dest="$_arg_subkey_usage"
 _arg_revoker=
 
 
 print_help()
 {
 	printf '%s\n' "gpg (key) operations for password-store"
-	printf 'Usage: %s [-u|--id <arg>] [-N|--name <arg>] [-E|--email <arg>] [-C|--ciphertype <arg>] [-L|--passlength <arg>] [-X|--(no-)nosym] [-c|--exec <arg>] [-S|--storepath <arg>] [-I|--(no-)identlink] [-K|--importkeys <arg>] [-O|--importtrust <arg>] [-Q|--(no-)quiet] [-m|--mergedata <arg>] [-P|--subkey-usage <arg>] [-R|--revoker <arg>] [-h|--help] [<verb-1>] ... [<verb-n>] ...\n' "$0"
+	printf 'Usage: %s [-u|--id <arg>] [-N|--name <arg>] [-E|--email <arg>] [-C|--ciphertype <arg>] [-L|--passlength <arg>] [-X|--(no-)nosym] [-c|--exec <arg>] [-S|--storepath <arg>] [-I|--(no-)identlink] [-K|--importkeys <arg>] [-O|--importtrust <arg>] [-Q|--(no-)quiet] [-m|--mergedata <arg>] [-P|--subkey-usage <arg>] [--subkey-dest <arg>] [-R|--revoker <arg>] [-h|--help] [<verb-1>] ... [<verb-n>] ...\n' "$0"
 	printf '\t%s\n' "<verb>: generate,privkey,pubkey,phrase,qr-export,shell,passthrough,mergedata"
 	printf '\t%s\n' "-u, --id: gpg/pass id to use (no default)"
 	printf '\t%s\n' "-N, --name: gpg identity name for creation (no default)"
@@ -88,7 +90,8 @@ print_help()
 	printf '\t%s\n' "-O, --importtrust: import ownertrust file (default: '${PASS_GPG_OWNERTRUST_FILE:-}')"
 	printf '\t%s\n' "-Q, --quiet, --no-quiet: attempt to make GPG quieter in passthrough (off by default)"
 	printf '\t%s\n' "-m, --mergedata: path to datafile for merging (no default)"
-	printf '\t%s\n' "-P, --subkey-usage: purpose flag for generated subkey (default: 'encrypt')"
+	printf '\t%s\n' "-P, --subkey-usage: purpose flag for generated/selected subkey (default: 'encrypt')"
+	printf '\t%s\n' "--subkey-dest: destination card subkey (default: '$_arg_subkey_usage')"
 	printf '\t%s\n' "-R, --revoker: gpg algo:identity (flag) to use as revoker in key generation (no default)"
 	printf '\t%s\n' "-h, --help: Prints help"
 }
@@ -258,6 +261,14 @@ parse_commandline()
 				;;
 			-P*)
 				_arg_subkey_usage="${_key##-P}"
+				;;
+			--subkey-dest)
+				test $# -lt 2 && die "Missing value for the optional argument '$_key'." 1
+				_arg_subkey_dest="$2"
+				shift
+				;;
+			--subkey-dest=*)
+				_arg_subkey_dest="${_key##--subkey-dest=}"
 				;;
 			-R|--revoker)
 				test $# -lt 2 && die "Missing value for the optional argument '$_key'." 1
@@ -840,6 +851,38 @@ create_qrcode_booktar () {
     err_req_item
     uid="$(gpg_import_keyset "${_arg_id}")"
     "${GPG}" --batch --passphrase-fd 0 --pinentry-mode loopback --armor --export-secret-key "${uid}" < "${pass_data}/string"
+  ;;
+  privsubkey2card)
+    err_req_item
+    uid="$(gpg_import_keyset "${_arg_id}")"
+    # does the requested subkey type exist?
+    case "${_arg_subkey_usage}" in
+      encrypt)           tag=e ; [[ "${_arg_subkey_usage}" == "${_arg_subkey_dest}" ]] || die "cannot move ${_arg_subkey_usage} into ${_arg_subkey_dest} slot" ;;
+      sign)              tag=s ; [[ "${_arg_subkey_usage}" == "${_arg_subkey_dest}" ]] || die "cannot move ${_arg_subkey_usage} into ${_arg_subkey_dest} slot" ;;
+      auth|authenticate)
+        tag=a ; case "${_arg_subkey_usage}" in auth|authenticate|sign) : ;; *) die "cannot move ${_arg_subkey_usage} into ${_arg_subkey_dest} slot" ;; esac
+      ;;
+      certify)           die "certify subkey manipulation not supported" ;;
+    esac
+    # set the id number for the destination card
+    case "${_arg_subkey_dest}" in
+      encrypt)            dk_id=2 ;;
+      sign)               dk_id=1 ;;
+      auth|authenticate)  dk_id=3 ;;
+    esac
+    [[ "${dk_id}" ]] || die "I do not know the destination key id for ${_arg_subkey_dest}"
+    # check that we have a single matching subkey
+    sk_count="$("${GPG}" --batch --passphrase-fd 0 --pinentry-mode loopback --list-secret-keys --with-colons "${uid}" < "${pass_data}/string" | grep ^ssb | cut -d: -f12 | grep -c "${tag}")"
+    [[ "${sk_count}" -lt 1 ]] && die "no subkeys of ${_arg_subkey_usage} found for ${_arg_id}"
+    [[ "${sk_count}" -gt 1 ]] && die "too many subkeys of ${_arg_subkey_usage} found for ${_arg_id}"
+    # get the id number of that subkey
+    sk_id="$("${GPG}" --batch --passphrase-fd 0 --pinentry-mode loopback --list-secret-keys --with-colons "${uid}" < "${pass_data}/string" | grep ^ssb | awk -F: '$12 ~ /'"${tag}"'/ { print NR }')"
+    # load the password for the key on fd 9
+    exec 9<"${pass_data}/string"
+    # edit the key and place it on the card.
+    printf '%s\n' 'toggle' "key ${sk_id}" "keytocard" "${dk_id}" "save" "" | "${GPG}" --edit-key --batch --passphrase-fd 9 --command-fd 0 --pinentry-mode loopback "${uid}"
+    # cleanup
+    exec 9>&-
   ;;
   pubkey)
     err_req_item
