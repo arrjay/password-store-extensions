@@ -334,7 +334,7 @@ assign_positional_args 1 "${_positionals[@]}"
 exit_commands=()
 cleanup () {
   local function
-  [ "${exit_commands[0]}" ] || return 0
+  [ "${exit_commands[0]:-}" ] || return 0
   for function in "${exit_commands[@]}" ; do
     ${function}
   done
