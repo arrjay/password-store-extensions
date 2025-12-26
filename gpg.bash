@@ -24,6 +24,7 @@
 # ARG_OPTIONAL_SINGLE([subkey-usage],[P],[purpose flag for generated/selected subkey],[encrypt])
 # ARG_OPTIONAL_SINGLE([subkey-dest],[],[destination card subkey],[$_arg_subkey_usage])
 # ARG_OPTIONAL_SINGLE([revoker],[R],[gpg algo:identity (flag) to use as revoker in key generation],[])
+# ARG_OPTIONAL_BOOLEAN([kill-parent-scdaemon],[],[terminate any scdaemon in the invoking session],[off])
 # ARG_POSITIONAL_INF([verb],[generate,privkey,pubkey,phrase,qr-export,shell,passthrough,mergedata,fpr,privsubkey2card],[0])
 # ARG_DEFAULTS_POS([])
 # ARG_HELP([gpg (key) operations for password-store])
@@ -70,12 +71,13 @@ _arg_mergedata=
 _arg_subkey_usage="encrypt"
 _arg_subkey_dest="$_arg_subkey_usage"
 _arg_revoker=
+_arg_kill_parent_scdaemon="off"
 
 
 print_help()
 {
 	printf '%s\n' "gpg (key) operations for password-store"
-	printf 'Usage: %s [-u|--id <arg>] [-N|--name <arg>] [-E|--email <arg>] [-C|--ciphertype <arg>] [-L|--passlength <arg>] [-X|--(no-)nosym] [-c|--exec <arg>] [-S|--storepath <arg>] [-I|--(no-)identlink] [-K|--importkeys <arg>] [-O|--importtrust <arg>] [-Q|--(no-)quiet] [-m|--mergedata <arg>] [-P|--subkey-usage <arg>] [--subkey-dest <arg>] [-R|--revoker <arg>] [-h|--help] [<verb-1>] ... [<verb-n>] ...\n' "$0"
+	printf 'Usage: %s [-u|--id <arg>] [-N|--name <arg>] [-E|--email <arg>] [-C|--ciphertype <arg>] [-L|--passlength <arg>] [-X|--(no-)nosym] [-c|--exec <arg>] [-S|--storepath <arg>] [-I|--(no-)identlink] [-K|--importkeys <arg>] [-O|--importtrust <arg>] [-Q|--(no-)quiet] [-m|--mergedata <arg>] [-P|--subkey-usage <arg>] [--subkey-dest <arg>] [-R|--revoker <arg>] [--(no-)kill-parent-scdaemon] [-h|--help] [<verb-1>] ... [<verb-n>] ...\n' "$0"
 	printf '\t%s\n' "<verb>: generate,privkey,pubkey,phrase,qr-export,shell,passthrough,mergedata,fpr,privsubkey2card"
 	printf '\t%s\n' "-u, --id: gpg/pass id to use (no default)"
 	printf '\t%s\n' "-N, --name: gpg identity name for creation (no default)"
@@ -93,6 +95,7 @@ print_help()
 	printf '\t%s\n' "-P, --subkey-usage: purpose flag for generated/selected subkey (default: 'encrypt')"
 	printf '\t%s\n' "--subkey-dest: destination card subkey (default: '$_arg_subkey_usage')"
 	printf '\t%s\n' "-R, --revoker: gpg algo:identity (flag) to use as revoker in key generation (no default)"
+	printf '\t%s\n' "--kill-parent-scdaemon, --no-kill-parent-scdaemon: terminate any scdaemon in the invoking session (off by default)"
 	printf '\t%s\n' "-h, --help: Prints help"
 }
 
@@ -281,6 +284,10 @@ parse_commandline()
 			-R*)
 				_arg_revoker="${_key##-R}"
 				;;
+			--no-kill-parent-scdaemon|--kill-parent-scdaemon)
+				_arg_kill_parent_scdaemon="on"
+				test "${1:0:5}" = "--no-" && _arg_kill_parent_scdaemon="off"
+				;;
 			-h|--help)
 				print_help
 				exit 0
@@ -410,6 +417,7 @@ D='-----'
 
 # prepare to start a scratch GPG agent
 old_gpg_home="${GNUPGHOME:-}"
+[[ "${old_gpg_home}" ]] || old_gpg_home="$(gpgconf -L|awk -F: '$1 == "homedir" { print $2; }')"
 unset GNUPGHOME
 if [[ -d /dev/shm && -w /dev/shm && -x /dev/shm ]]; then
   gpg_home="$(mktemp -d /dev/shm/scratch-gpg.XXXXXXXX)"
