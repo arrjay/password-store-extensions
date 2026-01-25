@@ -658,6 +658,10 @@ gpg_import_keyset () {
   local count
   local uid fpr
   pull_pass_item "${item}" > /dev/null || return 1
+  [[ "${_arg_kill_parent_scdaemon}" != "off" ]] && {
+    # shoot the parent scdaemon here so we could access a gpg card (handy to import a key)
+    GNUPGHOME="${old_gpg_home}" gpgconf -K scdaemon
+  }
   head -n1 "${pass_data}/item" > "${pass_data}/string"
   awk "/^${D}BEGIN OWNER TRUST BLOCK${D}/{f=1;next}/^${D}END OWNER TRUST BLOCK${D}/{f=0}f" < "${pass_data}/item" > "${pass_data}/ownertrust"
   awk "/^${D}BEGIN PGP PRIVATE KEY BLOCK${D}/{f=1}/^${D}END PGP PRIVATE KEY BLOCK${D}/{print;f=0}f" < "${pass_data}/item" > "${pass_data}/private"
@@ -885,12 +889,12 @@ create_qrcode_booktar () {
     [[ "${sk_count}" -gt 1 ]] && die "too many subkeys of ${_arg_subkey_usage} found for ${_arg_id}"
     # get the id number of that subkey
     sk_id="$("${GPG}" --batch --passphrase-fd 0 --pinentry-mode loopback --list-secret-keys --with-colons "${uid}" < "${pass_data}/string" | grep ^ssb | awk -F: '$12 ~ /'"${tag}"'/ { print NR }')"
-    # load the password for the key on fd 9
-    exec 9<"${pass_data}/string"
+    # there's not a lot of value in trying to deal with the admin pin *and* the passphrase, so we punt.
+    printf '%s ' 'Password string for key, if any, is:'
+    cat "${pass_data}/string"
     # edit the key and place it on the card.
-    printf '%s\n' 'toggle' "key ${sk_id}" "keytocard" "${dk_id}" "save" "" | "${GPG}" --edit-key --batch --passphrase-fd 9 --command-fd 0 --pinentry-mode loopback "${uid}"
-    # cleanup
-    exec 9>&-
+    # note that we don't do loopback pinentry here.
+    printf '%s\n' 'toggle' "key ${sk_id}" "keytocard" "${dk_id}" "save" "" | "${GPG}" --edit-key --batch --command-fd 0 "${uid}"
   ;;
   pubkey)
     err_req_item
