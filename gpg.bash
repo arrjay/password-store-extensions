@@ -4,7 +4,9 @@
 # run if the script is sourced
 # this threw all the argbash stuff in a conditional!
 (return 0 2>/dev/null 1>&2) && sourced=1 || sourced=0
-[[ "${sourced}" -eq 1 ]] && {
+# er actually, I lied. pass also sources this when run.
+[[ "${PROGRAM:-}" == "pass" ]] && [[ "${COMMAND:-}" == gpg ]] && sourced=0
+[[ "${sourced}" -eq 0 ]] && {
 
 # Created by argbash-init v2.10.0
 # Rearrange the order of options below according to what you would like to see in the help message.
@@ -22,7 +24,7 @@
 # ARG_OPTIONAL_BOOLEAN([quiet],[Q],[attempt to make GPG quieter in passthrough])
 # ARG_OPTIONAL_SINGLE([mergedata],[m],[path to datafile for merging])
 # ARG_OPTIONAL_SINGLE([subkey-usage],[P],[purpose flag for generated/selected subkey],[encrypt])
-# ARG_OPTIONAL_SINGLE([subkey-dest],[],[destination card subkey],[$_arg_subkey_usage])
+# ARG_OPTIONAL_SINGLE([subkey-dest],[],[destination card subkey],[])
 # ARG_OPTIONAL_SINGLE([revoker],[R],[gpg algo:identity (flag) to use as revoker in key generation],[])
 # ARG_OPTIONAL_BOOLEAN([kill-parent-scdaemon],[],[terminate any scdaemon in the invoking session],[off])
 # ARG_POSITIONAL_INF([verb],[generate,privkey,pubkey,phrase,qr-export,shell,passthrough,mergedata,fpr,privsubkey2card],[0])
@@ -69,7 +71,7 @@ _arg_importtrust="${PASS_GPG_OWNERTRUST_FILE:-}"
 _arg_quiet="off"
 _arg_mergedata=
 _arg_subkey_usage="encrypt"
-_arg_subkey_dest="$_arg_subkey_usage"
+_arg_subkey_dest=
 _arg_revoker=
 _arg_kill_parent_scdaemon="off"
 
@@ -93,7 +95,7 @@ print_help()
 	printf '\t%s\n' "-Q, --quiet, --no-quiet: attempt to make GPG quieter in passthrough (off by default)"
 	printf '\t%s\n' "-m, --mergedata: path to datafile for merging (no default)"
 	printf '\t%s\n' "-P, --subkey-usage: purpose flag for generated/selected subkey (default: 'encrypt')"
-	printf '\t%s\n' "--subkey-dest: destination card subkey (default: '$_arg_subkey_usage')"
+	printf '\t%s\n' "--subkey-dest: destination card subkey (no default)"
 	printf '\t%s\n' "-R, --revoker: gpg algo:identity (flag) to use as revoker in key generation (no default)"
 	printf '\t%s\n' "--kill-parent-scdaemon, --no-kill-parent-scdaemon: terminate any scdaemon in the invoking session (off by default)"
 	printf '\t%s\n' "-h, --help: Prints help"
@@ -410,7 +412,7 @@ check_qrc_commands () {
 esac
 
 # tunable-ish-things
-SEARCHPATHS=("${_arg_storepath}")
+SEARCHPATHS=("${_arg_storepath:-}")
 
 # just to help with stringies
 D='-----'
@@ -519,8 +521,8 @@ err_req_mdata () {
 gpg_genkey_data () {
   local using_pw=true
   local ctype="${1}"
-  local gpg_email="${2:-}"    ; [[ -n "${_arg_email}" ]] && gpg_email="${_arg_email}"
-  local gpg_realname="${3:-}" ; [[ -n "${_arg_name}"  ]] && gpg_realname="${_arg_name}"
+  local gpg_email="${2:-}"    ; [[ -n "${_arg_email:-}" ]] && gpg_email="${_arg_email}"
+  local gpg_realname="${3:-}" ; [[ -n "${_arg_name:-}"  ]] && gpg_realname="${_arg_name}"
   local pass="${4:-}"         ; [[ "${#@}" -lt 4 ]] && { unset pass ; using_pw="${I_AM_PREPARED_TO_LOCK_MYSELF_OUT:-false}" ; }
   local characters="${CHARACTER_SET}"
   local ecc_subkey_curve=""
@@ -528,7 +530,7 @@ gpg_genkey_data () {
   # set the pass data string to a blank line to start
   printf '\n' > "${pass_data}/string"
   # generate password if needed and replace the string
-  [[ "${_arg_nosym}" == "on" ]] && characters="${CHARACTER_SET_NO_SYMBOLS}"
+  [[ "${_arg_nosym:-}" == "on" ]] && characters="${CHARACTER_SET_NO_SYMBOLS}"
   [[ "${using_pw}" == "true" ]] && {
     read -r -n "${_arg_passlength:-32}" pass < <(LC_ALL=C tr -dc "${characters}" < /dev/urandom)
     [[ "${#pass}" -eq "${_arg_passlength:-32}" ]] || { printf '%s\n' 'could not generate password from /dev/urandom.' 1>&2 ; exit 1 ; }
@@ -821,7 +823,7 @@ create_qrcode_booktar () {
 }
 
 # GPG is from pass
-[[ "${sourced}" -eq 0 ]] || case "${_arg_verb[0]:-}" in
+{ [[ "${sourced}" -eq 0 ]] && [[ "${PROGRAM:-}" != "pass" ]] ; } || case "${_arg_verb[0]:-}" in
   generate)
     err_req_name
     err_req_email
@@ -868,6 +870,7 @@ create_qrcode_booktar () {
     err_req_item
     uid="$(gpg_import_keyset "${_arg_id}")"
     # does the requested subkey type exist?
+    [[ "${_arg_subkey_dest}" ]] || _arg_subkey_dest="${_arg_subkey_usage}"
     case "${_arg_subkey_usage}" in
       encrypt)           tag=e ; [[ "${_arg_subkey_usage}" == "${_arg_subkey_dest}" ]] || die "cannot move ${_arg_subkey_usage} into ${_arg_subkey_dest} slot" ;;
       sign)              tag=s ; [[ "${_arg_subkey_usage}" == "${_arg_subkey_dest}" ]] || die "cannot move ${_arg_subkey_usage} into ${_arg_subkey_dest} slot" ;;
