@@ -457,7 +457,12 @@ generate_ca () {
   local s="/C=${_arg_country}/ST=${_arg_state}/L=${_arg_locality}/O=${_arg_organization}/OU=${_arg_organizationalunit}/CN=${_arg_hostname}"
 
   # generate a CSR for the CA to selfsign
-  openssl req -new -key "${pkpath}" -out "${work}/ca-request" -subj "${s}"
+  openssl req -new -key "${pkpath}" -out "${work}/ca-request" -subj "${s}" -addext "subjectAltName=DNS:${_arg_hostname}"
+  printf '%s=%s\n' \
+    "subjectAltName" "DNS:${_arg_hostname}" \
+    "basicConstraints" "CA:FALSE" \
+    "keyUsage" "digitalSignature,keyEncipherment" \
+    "extendedKeyUsage" "serverAuth" > "${ca_workdir}/ca-request.ext"
 
   # check it out...
   #openssl req -text -noout -verify -in "${work}/ca-request"
@@ -657,8 +662,12 @@ sign_certreq () {
   # handle days vs explicit start/end days
   local dateopts=("-days" "${_arg_days}")
   [[ "${_arg_starttime}" ]] && [[ "${_arg_endtime}" ]] && dateopts=("-startdate" "${_arg_starttime}" "-enddate" "${_arg_endtime}")
+  local opts=(-config "${ca_workdir}/openssl.conf" -keyfile "${ca_workdir}/private-key"
+              "${dateopts[@]}" -notext -batch)
+  [[ -e "${ca_workdir}/ca-request.ext" ]] && opts+=(-extfile "${ca_workdir}/ca-request.ext")
+  opts+=(-infiles "${ca_workdir}/ca-request")
 
-  openssl ca -config "${ca_workdir}/openssl.conf" -keyfile "${ca_workdir}/private-key" "${dateopts[@]}" -notext -batch -infiles "${ca_workdir}/ca-request" > "${ca_workdir}/new-certificate"
+  openssl ca "${opts[@]}" > "${ca_workdir}/new-certificate"
   save_cadb
 }
 
