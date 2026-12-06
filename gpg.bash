@@ -539,14 +539,14 @@ gpg_genkey_data () {
   # gpg only allows certain curves for certain key types. so that's spelled here.
   case "${ctype}-${_arg_subkey_usage}" in
     rsa-*) : ;;
-    ecc-encrypt) ecc_subkey_type="ecdh"  ; ecc_subkey_curve="Curve25519" ;;
-    ecc-*)       ecc_subkey_type="eddsa" ; ecc_subkey_curve="Ed25519"    ;;
+    ecc-encrypt) ecc_subkey_type="ecdh"  ; ecc_subkey_curve="nistp384" ;;
+    ecc-*)       ecc_subkey_type="ecdsa" ; ecc_subkey_curve="nistp384" ;;
   esac
   case "${ctype}" in
     ecc)
       printf '%s: %s\n' \
-       Key-Type eddsa \
-       Key-Curve Ed25519 \
+       Key-Type ecdsa \
+       Key-Curve nistp384 \
        Key-Usage sign \
        Subkey-Type "${ecc_subkey_type}" \
        Subkey-Curve "${ecc_subkey_curve}" \
